@@ -1,0 +1,46 @@
+# Migración Sage 50 → QuickBooks Online: contrato de trabajo para agentes
+
+## Arranque y autoridad
+
+1. Trabaja en la raíz Git de `qsp-cdp/qsp-sage50-qbo-migration`; comprueba con
+   `git rev-parse --show-toplevel`, remoto, rama y estado.
+2. Lee `docs/operations/handoff.md`, `docs/operations/task-register.md` y
+   `docs/autonomy-policy.md`. Decisiones de Isaac: `docs/decisions.md`.
+3. Las instrucciones explícitas de Isaac prevalecen sobre estos documentos.
+   `docs/autonomy-policy.md` define la autoridad; el registro de tareas define
+   avance, no concede permisos.
+4. Todo cambio va por rama propia (`claude/<tarea>`) y PR en borrador. Nada de
+   commits directos a main.
+
+## Equipo
+
+El reparto vigente está en `docs/operations/reparto-modelos.md`. El orquestador
+(Claude, desde el proyecto de Claude «Migración de Sage 50 Desktop a Quickbooks
+Online Advanced») dirige, reparte, comprueba y prepara la integración. Escriben
+los papeles de `.claude/agents/`. Revisan y auditan, en solo lectura, los roles
+de `.codex/agents/` en T3 Code. Quien escribe un cambio no lo revisa.
+
+Máximo dos escritores a la vez y una sola revisión o auditoría de T3 Code a la
+vez, contada entre todos los proyectos que comparten el VPS (pendiente de
+confirmar por Isaac). Revisores y auditoría no lanzan subtareas. Toda prueba
+lleva límite de tiempo y ningún proceso hijo lanza otro igual.
+
+## Invariantes de la migración
+
+- **Sage 50 es solo lectura.** Nadie escribe en Sage. La extracción corre en el
+  PC con Windows (driver Pervasive de 32 bits), nunca en el VPS ni en T3 Code.
+- **Nada se escribe en QuickBooks sin la firma de Isaac.** Primero en la empresa
+  de pruebas (sandbox); la empresa real «Quick Service Supplies» solo con
+  «envíalo» de Isaac para esa carga concreta.
+- Nunca se versionan secretos (credenciales de Intuit, contraseña ODBC, tokens),
+  datos de clientes, empleados o proveedores, CSV extraídos ni respaldos `.ptb`.
+  Al repo van código, documentos, totales y muestras sin nombres.
+- `docs/decisions.md` es solo de añadir.
+- No confundas preparado, probado en sandbox, revisado, integrado y cargado en
+  la empresa real.
+
+## Cierre
+
+Devuelve SHA, archivos, pruebas con resultado, límites, hallazgos y siguiente
+paso. El orquestador actualiza el registro de tareas antes de terminar.
+Procedimiento completo: `docs/operations/agent-workflow.md`.

@@ -1,0 +1,8 @@
+# Nunca al repo: secretos, extracciones de Sage, datos de clientes, respaldos
+.env
+*.env
+*.csv
+*.xlsx
+*.ptb
+tokens*.json
+__pycache__/
