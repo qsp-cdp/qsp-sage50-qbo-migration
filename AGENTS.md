@@ -23,7 +23,7 @@ de `.codex/agents/` en T3 Code. Quien escribe un cambio no lo revisa.
 Lo delicado lleva dos auditorías en serie: Astra y Gemini Carbon. La migración
 usa su propio T3 Code, separado del CDP. Máximo dos escritores a la vez y una
 sola revisión o auditoría a la vez, contada entre todos los proyectos que
-comparten el VPS (pendiente de confirmar por Isaac). Revisores y auditoría no lanzan subtareas. Toda prueba
+comparten el VPS (Isaac, 2026-11-30). Revisores y auditoría no lanzan subtareas. Toda prueba
 lleva límite de tiempo y ningún proceso hijo lanza otro igual.
 
 ## Invariantes de la migración

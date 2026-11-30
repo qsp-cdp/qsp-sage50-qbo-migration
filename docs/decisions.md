@@ -30,4 +30,6 @@ Decisión: auditan Astra y Gemini Carbon («Ambos auditan, es un proyecto vital
 para nosotros»). La migración usa un T3 Code separado del CDP mientras dure.
 Quién decidió: Isaac, en el chat del proyecto.
 Actualización 2026-11-30: Isaac confirmó que Gemini Carbon está instalado en T3 Code.
-Pendiente: dónde va el T3 Code propio; límite de auditorías entre proyectos.
+Actualización 2026-11-30: un solo auditor trabaja a la vez («Puede trabajar 1 auditor
+por vez»), contando todos los proyectos del VPS.
+Pendiente: dónde va el T3 Code propio.
