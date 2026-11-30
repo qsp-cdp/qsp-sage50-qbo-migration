@@ -1,0 +1,36 @@
+# Decisiones de Isaac
+
+> Solo se añade. Una decisión revertida se registra como entrada nueva.
+> Formato: fecha, contexto, decisión, quién decidió y fuente (mensaje o hilo).
+
+## 2026-07 Descartar Zoho Books
+Fuente: chat «Migración de Sage 50 a QuickBooks Online» (jul 2026).
+
+## 2026-08-26 Aplazar la migración a fin de año
+Fuente: `qsp-cdp-docs`, `docs/design/2026-08-26-sage-cdp-feed.md`.
+
+## 2026-11-23 Empresa destino «Quick Service Supplies», edición Advanced
+Fuente: Isaac en el proyecto de Claude.
+
+## 2026-11-23 Factura fiscal con The Factory HKA Panamá
+Fuente: Isaac en el proyecto de Claude. Módulo para QBO por confirmar con HKA.
+
+## 2026-11-23 Fusión de clientes solo si no rompe los datos migrados
+Fuente: Isaac en el proyecto de Claude.
+
+## 2026-11-30 Repositorio propio privado para la migración
+Contexto: guía del Proyecto CDP para trabajar con T3 Code.
+Decisión: la migración vive en `qsp-cdp/qsp-sage50-qbo-migration`; los scripts de
+extracción de Sage siguen en `qsp-cdp/qsp-cdp-docs` y se citan por SHA.
+Quién decidió: Isaac, en el hilo «Llevar la migración a T3 Code».
+
+## 2026-11-30 Doble auditoría y T3 Code separado
+Contexto: la guía proponía a Astra como único auditor y un T3 Code compartido.
+Decisión: auditan Astra y Gemini Carbon («Ambos auditan, es un proyecto vital
+para nosotros»). La migración usa un T3 Code separado del CDP mientras dure.
+Quién decidió: Isaac, en el chat del proyecto.
+Actualización 2026-11-30: Isaac confirmó que Gemini Carbon está instalado en T3 Code.
+Actualización 2026-11-30: un solo auditor trabaja a la vez («Puede trabajar 1 auditor
+por vez»), contando todos los proyectos del VPS.
+Actualización 2026-11-30: el T3 Code de la migración va en el mismo VPS, con
+instancia y puerto propios («Si en el mismo VPS»).

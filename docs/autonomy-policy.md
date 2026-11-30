@@ -1,0 +1,37 @@
+# Política de autonomía de la migración
+
+Versión 1 — 2026-11-30. Copia de los niveles del CDP
+(`qsp-cdp/qsp-cdp-docs`, `docs/autonomy-policy.md` v2.2), adaptada a la migración.
+
+## Nivel 1 — Trabajo reversible dentro del encargo
+
+Leer, analizar, documentar, programar y probar en local o contra la empresa de
+pruebas de QuickBooks avanza sin pedir permiso a cada paso. Todo cambio va en una
+rama y su PR nace en borrador. Leer Sage en solo lectura entra aquí cuando el
+encargo lo incluye.
+
+## Nivel 2 — Integrar un PR
+
+Necesita «intégralo» de Isaac para ese PR y ese commit. Quien escribe no integra,
+no aprueba su propio PR y no activa la integración automática. Si el código cambia
+después de la aprobación, se revisa la diferencia y se vuelve a pedir.
+
+## Nivel 3 — Datos reales y decisiones de negocio
+
+Cargar o cambiar datos en la empresa real de QuickBooks, tocar credenciales de
+Intuit, cambiar algo en Sage, emitir facturas fiscales reales o enviar datos a
+terceros necesitan encargo y autorización específicos. No se hace «una prueba
+pequeña» en la empresa real para completar una prueba en sandbox.
+
+## Palabras de aprobación
+
+Cada una vale solo para lo que nombra:
+
+- «intégralo»: integrar ese PR.
+- «despliégalo»: instalar o programar código que corre solo (por ejemplo, una
+  tarea programada o un puente Sage → QBO).
+- «envíalo»: cargar datos reales en la empresa real de QuickBooks o enviarlos a
+  otro sistema externo (HKA, Shopify, CDP).
+
+Una aprobación anterior no cubre un paso nuevo. Los informes para Isaac van en
+lenguaje llano y nunca muestran claves ni valores de secretos.

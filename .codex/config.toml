@@ -1,0 +1,10 @@
+# Configuración de la migración Sage 50 → QBO para T3 Code. Cargar desde la raíz Git.
+# Un nombre de modelo aquí no demuestra que el modelo se use: comprobar en cada hilo.
+model = "gpt-6.2-sol"
+model_reasoning_effort = "high"
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 1
+default_subagent_model = "gpt-6.2-sol"
+default_subagent_reasoning_effort = "high"
