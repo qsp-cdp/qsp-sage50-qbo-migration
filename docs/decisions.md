@@ -32,4 +32,5 @@ Quién decidió: Isaac, en el chat del proyecto.
 Actualización 2026-11-30: Isaac confirmó que Gemini Carbon está instalado en T3 Code.
 Actualización 2026-11-30: un solo auditor trabaja a la vez («Puede trabajar 1 auditor
 por vez»), contando todos los proyectos del VPS.
-Pendiente: dónde va el T3 Code propio.
+Actualización 2026-11-30: el T3 Code de la migración va en el mismo VPS, con
+instancia y puerto propios («Si en el mismo VPS»).

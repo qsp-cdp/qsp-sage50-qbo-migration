@@ -1,6 +1,6 @@
 # Política de autonomía de la migración
 
-Versión 1 — <fecha de integración>. Copia de los niveles del CDP
+Versión 1 — 2026-11-30. Copia de los niveles del CDP
 (`qsp-cdp/qsp-cdp-docs`, `docs/autonomy-policy.md` v2.2), adaptada a la migración.
 
 ## Nivel 1 — Trabajo reversible dentro del encargo

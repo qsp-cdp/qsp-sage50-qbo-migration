@@ -43,7 +43,8 @@ El VPS tiene 8 GB y lo comparten el CDP, el Agente AI y la migración.
   (Isaac, 2026-11-30: «Puede trabajar 1 auditor por vez»). Las dos auditorías de un mismo cambio van
   en serie, nunca a la vez.
 - El T3 Code de la migración es una instancia propia, separada de la del CDP,
-  mientras dure la migración. Si corre en el mismo VPS, lleva su propio puerto y
+  mientras dure la migración. Corre en el mismo VPS (Isaac, 2026-11-30) con su
+  propio puerto y
   se apaga cuando no hay revisión en curso.
 - Un escritor por copia de trabajo.
 - Los auditores no reciben datos contables crudos: código, totales y muestras sin nombres.
