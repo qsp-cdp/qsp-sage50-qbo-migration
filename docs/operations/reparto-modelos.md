@@ -1,6 +1,7 @@
 # Reparto del equipo de agentes de la migración
 
-Propuesta, pendiente de aprobación de Isaac. No autoriza integraciones ni cargas.
+Isaac decidió el 2026-11-30 que auditan Astra y Gemini Carbon, y que la migración
+usa un T3 Code separado del CDP mientras dure. Resto del reparto: propuesta. No autoriza integraciones ni cargas.
 
 | Papel | Quién | Dónde corre | Puede escribir |
 |---|---|---|---|
@@ -9,14 +10,16 @@ Propuesta, pendiente de aprobación de Isaac. No autoriza integraciones ni carga
 | Mecánico | Claude Haiku | Subagente del hilo | Renombres y formatos |
 | Precisión | Claude Opus | Subagente del hilo | Sí, con más cuidado |
 | Revisor de rutina | GPT Sol (`gpt-6.2-sol`) | Hilo de T3 Code | No |
-| Auditor de lo delicado | **POR DECIDIR**: GPT Astra (`gpt-6.2-astra`) o Gemini Carbon | Hilo de T3 Code (Astra) / por definir (Gemini) | No |
+| Auditor de lo delicado (1) | GPT Astra (`gpt-6.2-astra`) | Hilo del T3 Code de la migración | No |
+| Auditor de lo delicado (2) | Gemini Carbon | Por comprobar (ver [auditor-gemini.md](auditor-gemini.md)) | No |
 | Integración y GO | Isaac | GitHub, QuickBooks real | Decide |
 
 Quien escribe no revisa, y quien revisa es de otra familia de modelos.
 
 ## Qué es «delicado» en la migración
 
-Auditoría obligatoria antes de pedir el GO:
+Doble auditoría obligatoria (Astra y Gemini Carbon, una después de la otra) antes
+de pedir el GO:
 
 1. Todo código que escribe en QuickBooks: clientes, proveedores, artículos,
    facturas, pagos, asientos, plan de cuentas.
@@ -35,7 +38,12 @@ El VPS tiene 8 GB y lo comparten el CDP, el Agente AI y la migración.
 
 - Revisores y auditoría no lanzan subtareas ni delegan.
 - Toda batería de pruebas lleva límite de tiempo; un proceso hijo no lanza otro igual.
-- Máximo dos escritores a la vez; una sola revisión o auditoría de T3 Code a la
-  vez **entre todos los proyectos** (pendiente de confirmar).
+- Máximo dos escritores a la vez.
+- Una sola revisión o auditoría a la vez **entre todos los proyectos del VPS**
+  (pendiente de confirmar por Isaac). Las dos auditorías de un mismo cambio van
+  en serie, nunca a la vez.
+- El T3 Code de la migración es una instancia propia, separada de la del CDP,
+  mientras dure la migración. Si corre en el mismo VPS, lleva su propio puerto y
+  se apaga cuando no hay revisión en curso.
 - Un escritor por copia de trabajo.
 - Los auditores no reciben datos contables crudos: código, totales y muestras sin nombres.

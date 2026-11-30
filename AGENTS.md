@@ -20,9 +20,10 @@ Online Advanced») dirige, reparte, comprueba y prepara la integración. Escribe
 los papeles de `.claude/agents/`. Revisan y auditan, en solo lectura, los roles
 de `.codex/agents/` en T3 Code. Quien escribe un cambio no lo revisa.
 
-Máximo dos escritores a la vez y una sola revisión o auditoría de T3 Code a la
-vez, contada entre todos los proyectos que comparten el VPS (pendiente de
-confirmar por Isaac). Revisores y auditoría no lanzan subtareas. Toda prueba
+Lo delicado lleva dos auditorías en serie: Astra y Gemini Carbon. La migración
+usa su propio T3 Code, separado del CDP. Máximo dos escritores a la vez y una
+sola revisión o auditoría a la vez, contada entre todos los proyectos que
+comparten el VPS (pendiente de confirmar por Isaac). Revisores y auditoría no lanzan subtareas. Toda prueba
 lleva límite de tiempo y ningún proceso hijo lanza otro igual.
 
 ## Invariantes de la migración

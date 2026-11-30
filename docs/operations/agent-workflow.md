@@ -16,10 +16,13 @@ QBO real, sin datos crudos), pruebas con límite de tiempo y formato de retorno
    puntos a comprobar uno por uno, lo que el autor no pudo verificar y forma de
    entrega.
 3. Isaac da la orden por escrito en el hilo del proyecto de Claude.
-4. El orquestador abre T3 Code en el VPS, crea un hilo nuevo con copia de trabajo
+4. El orquestador abre el T3 Code de la migración (instancia propia, no la del
+   CDP), crea un hilo nuevo con copia de trabajo
    propia y el rol de revisor o auditor, comprueba el modelo y el modo de
    permisos efectivos, y pega el encargo.
-5. El informe queda como comentario en el PR (y, si se quiere copia, en
+   En lo delicado hay dos auditorías: primero Astra, luego Gemini Carbon con el
+   mismo encargo y el mismo commit, cada una sin ver el informe de la otra.
+5. Cada informe queda como comentario en el PR (y, si se quiere copia, en
    `docs/review/informes/`, sin datos de clientes).
 6. El orquestador comprueba cada hallazgo, corrige en un commit nuevo si hace
    falta y solo entonces pide «intégralo», «despliégalo» o «envíalo».

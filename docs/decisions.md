@@ -23,5 +23,10 @@ Contexto: guía del Proyecto CDP para trabajar con T3 Code.
 Decisión: la migración vive en `qsp-cdp/qsp-sage50-qbo-migration`; los scripts de
 extracción de Sage siguen en `qsp-cdp/qsp-cdp-docs` y se citan por SHA.
 Quién decidió: Isaac, en el hilo «Llevar la migración a T3 Code».
-Pendiente: auditor (Astra o Gemini Carbon), T3 Code compartido o propio, límite
-de auditorías entre proyectos.
+
+## 2026-11-30 Doble auditoría y T3 Code separado
+Contexto: la guía proponía a Astra como único auditor y un T3 Code compartido.
+Decisión: auditan Astra y Gemini Carbon («Ambos auditan, es un proyecto vital
+para nosotros»). La migración usa un T3 Code separado del CDP mientras dure.
+Quién decidió: Isaac, en el chat del proyecto.
+Pendiente: dónde corre Gemini Carbon; límite de auditorías entre proyectos.

@@ -1,5 +1,5 @@
-# Modelo del auditor POR DECIDIR (Astra o Gemini Carbon). Si es Gemini, este rol
-# de T3 Code no aplica tal cual: hay que definir dónde corre.
+# Primera auditoría (Astra). La segunda, de Gemini Carbon, usa las mismas
+# instrucciones: docs/operations/auditor-gemini.md.
 name = "qbo_auditor"
 description = "Auditoría de solo lectura de un SHA exacto en cambios delicados de la migración; no edita ni decide."
 model = "gpt-6.2-astra"
