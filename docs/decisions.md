@@ -29,4 +29,5 @@ Contexto: la guía proponía a Astra como único auditor y un T3 Code compartido
 Decisión: auditan Astra y Gemini Carbon («Ambos auditan, es un proyecto vital
 para nosotros»). La migración usa un T3 Code separado del CDP mientras dure.
 Quién decidió: Isaac, en el chat del proyecto.
-Pendiente: dónde corre Gemini Carbon; límite de auditorías entre proyectos.
+Actualización 2026-11-30: Isaac confirmó que Gemini Carbon está instalado en T3 Code.
+Pendiente: dónde va el T3 Code propio; límite de auditorías entre proyectos.

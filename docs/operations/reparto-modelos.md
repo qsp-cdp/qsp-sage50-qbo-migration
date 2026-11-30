@@ -11,7 +11,7 @@ usa un T3 Code separado del CDP mientras dure. Resto del reparto: propuesta. No 
 | Precisión | Claude Opus | Subagente del hilo | Sí, con más cuidado |
 | Revisor de rutina | GPT Sol (`gpt-6.2-sol`) | Hilo de T3 Code | No |
 | Auditor de lo delicado (1) | GPT Astra (`gpt-6.2-astra`) | Hilo del T3 Code de la migración | No |
-| Auditor de lo delicado (2) | Gemini Carbon | Por comprobar (ver [auditor-gemini.md](auditor-gemini.md)) | No |
+| Auditor de lo delicado (2) | Gemini Carbon | Hilo del T3 Code de la migración (rol en `GEMINI.md`, ver [auditor-gemini.md](auditor-gemini.md)) | No |
 | Integración y GO | Isaac | GitHub, QuickBooks real | Decide |
 
 Quien escribe no revisa, y quien revisa es de otra familia de modelos.

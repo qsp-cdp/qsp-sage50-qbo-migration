@@ -2,15 +2,14 @@
 
 Decisión de Isaac del 2026-11-30: lo delicado lo auditan Astra y Gemini Carbon.
 
-## Dónde corre (por comprobar)
+## Dónde corre
 
-T3 Code carga los roles de `.codex/agents/`, que son de modelos GPT; no está
-comprobado que pueda lanzar Gemini Carbon. Mientras no se compruebe, la
-propuesta es ejecutarlo con la herramienta de línea de comandos de Gemini en el
-VPS, en una copia de trabajo propia fijada al commit auditado y en modo que no
-permita escribir ni ejecutar comandos sin aprobación. Antes de la primera
-auditoría hay que comprobar y anotar aquí: modelo efectivo, modo de permisos y
-consumo de memoria.
+En el T3 Code de la migración: Isaac confirmó el 2026-11-30 que Gemini Carbon
+está instalado en T3 Code. Los roles de `.codex/agents/` son de Codex (GPT), así
+que para Gemini el rol va en [`GEMINI.md`](../../GEMINI.md) de la raíz y se pega
+además al abrir el hilo. Antes de la primera auditoría, comprobar y anotar aquí:
+nombre exacto del modelo en el selector, modo de permisos del hilo (debe ser solo
+lectura) y si el hilo cargó `GEMINI.md`.
 
 ## Instrucciones del rol
 
