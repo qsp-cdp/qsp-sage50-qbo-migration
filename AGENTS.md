@@ -21,7 +21,7 @@ tareas y comprobación de los hallazgos. El reparto vigente está en
 `docs/operations/reparto-modelos.md`.
 
 - Escribe, en un hilo de T3 Code sobre la copia de escritura, el modelo que fija el
-  reparto (propuesta: Claude). Solo en su rama.
+  reparto (Claude, aprobado por Isaac el 2026-12-01). Solo en su rama.
 - Revisan y auditan, en hilos de T3 Code **de solo lectura**, los roles de
   `.codex/agents/` y `GEMINI.md`, sobre la copia de lectura (dueño `claude`), que
   T3 Code no puede modificar. Antes de pegar el encargo se comprueba en el

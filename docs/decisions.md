@@ -43,7 +43,9 @@ sin la firma de Isaac, auditan Astra y Gemini Carbon, un solo auditor a la vez.
 Quién decidió: Isaac, en el chat del proyecto («Pero T3 Code sería el nuevo espacio
 de trabajo», «Desde aquí coordinamos») y en una tarjeta de decisión («Se trabaja en
 T3 Code»).
-Pendiente: qué modelo escribe en T3 Code.
+Actualización 2026-12-01: Isaac aprobó el equipo (escribe Claude; revisa Sol;
+consultan y auditan Astra y Gemini 4 Carbon) y la lista de comandos de lectura
+para Gemini («Aprobado el equipo y los ajustes de Gemini»).
 
 ## 2026-12-01 Astra y Gemini Carbon también son consultores
 Decisión: antes de cambios delicados, como fusionar clientes, se pide opinión a

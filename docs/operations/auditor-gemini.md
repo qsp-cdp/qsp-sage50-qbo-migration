@@ -17,7 +17,7 @@ Decisión de Isaac del 2026-11-30: lo delicado lo auditan Astra y Gemini Carbon.
 - No comprobado: si lee `GEMINI.md` y las claves de `~/.gemini/settings.json` del
   usuario `codex`. Por eso las instrucciones del rol se pegan también al abrir el hilo.
 
-## Menos aprobaciones (propuesta, sin aplicar)
+## Menos aprobaciones (aprobada por Isaac el 2026-12-01, por aplicar)
 
 Antigravity tiene listas de permisos `allow`, `ask` y `deny` en
 `~/.gemini/antigravity-cli/settings.json` (documentación oficial,

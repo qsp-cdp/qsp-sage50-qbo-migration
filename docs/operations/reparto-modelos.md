@@ -1,14 +1,14 @@
 # Reparto del equipo de agentes de la migración
 
 Isaac decidió el 2026-11-30 que auditan Astra y Gemini Carbon, y el 2026-12-01
-que T3 Code es el espacio de trabajo y el proyecto de Claude coordina. **Qué modelo
-escribe está pendiente de Isaac**; la tabla muestra la propuesta. No autoriza
+que T3 Code es el espacio de trabajo y el proyecto de Claude coordina. Isaac
+aprobó este equipo el 2026-12-01 («Aprobado el equipo y los ajustes de Gemini»). No autoriza
 integraciones ni cargas.
 
 | Papel | Modelo | Proveedor en T3 Code | Copia y permisos |
 |---|---|---|---|
 | Coordinación | Claude | Proyecto de Claude (fuera de T3) | No programa; documentos de coordinación por PR |
-| Escritor (propuesta) | Claude Sonnet 5.5 lo rutinario, Claude Opus 5.5 lo delicado (Haiku lo mecánico como subagente, `.claude/agents/`) | «Claude» (Claude Code 2.1.330) | Copia de escritura, rama propia, PR en borrador |
+| Escritor | Claude Sonnet 5.5 lo rutinario, Claude Opus 5.5 lo delicado (Haiku lo mecánico como subagente, `.claude/agents/`) | «Claude» (Claude Code 2.1.330) | Copia de escritura, rama propia, PR en borrador |
 | Revisor de rutina | GPT-6.2 Sol, `high` | «Codex» (v0.171.0) | Copia de lectura, Supervised |
 | Consultor y auditor 1 | GPT-6.2 Astra, `high` | «Codex» | Copia de lectura, Supervised |
 | Consultor y auditor 2 | Gemini 4 Carbon (`gemini-4-carbon`) | «Antigravity» v1.5.19 | Copia de lectura, Supervised; Isaac aprueba solo comandos de lectura |
