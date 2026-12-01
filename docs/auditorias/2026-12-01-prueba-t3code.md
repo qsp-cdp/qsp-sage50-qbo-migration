@@ -22,7 +22,7 @@ Veredicto: **no apto**.
 
 | # | Sev. | Hallazgo | Verificación del proyecto de Claude |
 |---|---|---|---|
-| 1 | Alta | `docs/autonomy-policy.md:14` deja probar contra el sandbox sin pedir permiso y `:28` contempla «cambiar algo en Sage» con autorización; choca con `AGENTS.md:41-45` (Sage solo lectura; nada en QBO sin firma de Isaac). | Confirmado. Requiere decisión de Isaac: ¿escribir en el sandbox necesita su firma o no? |
+| 1 | Alta | `docs/autonomy-policy.md:14` deja probar contra el sandbox sin pedir permiso y `:28` contempla «cambiar algo en Sage» con autorización; choca con `AGENTS.md:41-45` (Sage solo lectura; nada en QBO sin firma de Isaac). | Confirmado. Resuelto: Isaac decidió que el sandbox es libre (2026-12-01); `AGENTS.md` y la política quedan alineados y Sage es solo lectura en todo nivel. |
 | 2 | Alta | `auditor-gemini.md:34`: `command(git diff)` admite `--output=<archivo>` y `--ext-diff` (ejecuta un programa). El «riesgo bajo» de la línea 52 no se sostiene. | Confirmado. Corregir la lista: quitar `git diff` o negar esas opciones. |
 | 3 | Alta | `auditor-gemini.md:37`: `cat`, `head`, `tail`, `grep` leen rutas fuera del repo; los `read_file(...)` negados no cubren el shell. | Confirmado. Riesgo de leer credenciales del usuario `codex`. |
 | 4 | Media | `auditor-gemini.md:47`: con prioridad Deny > Ask > Allow, `ask: command(*)` podría anular los permitidos. | Refutado en la práctica: en el hilo de Gemini del mismo día los comandos de lectura corrieron sin pedir aprobación. Documentar la semántica real. |
@@ -50,4 +50,4 @@ cuando esté disponible.
 - Circuito: funciona (hilo nuevo, carpeta de lectura, Supervised, uno a la vez).
 - Solo lectura: comprobado para Astra (`SOLO_LECTURA`).
 - Aprobaciones de Gemini: reducidas (corrió lecturas sin preguntar).
-- El contenido auditado **no es apto** hasta corregir los hallazgos 1, 2, 3 y 5.
+- El contenido auditado **no es apto** hasta corregir los hallazgos 2, 3 y 5 (el 1 lo resolvió Isaac el 2026-12-01).

@@ -53,3 +53,10 @@ Astra y a Gemini Carbon, además de la auditoría posterior. Su opinión es cons
 decide Isaac.
 Quién decidió: Isaac, en el chat del proyecto («La idea es que también actúen como
 Consultores…»).
+
+## 2026-12-01 Escribir en el sandbox de QuickBooks no necesita firma
+Contexto: la auditoría de prueba de Astra (hallazgo 1) vio que `AGENTS.md` pedía la
+firma de Isaac para todo QuickBooks y la política dejaba el sandbox en Nivel 1.
+Decisión: el sandbox es libre dentro del encargo; la empresa real sigue necesitando
+«envíalo» para cada carga. Sage sigue siendo solo lectura en todos los niveles.
+Quién decidió: Isaac, en una tarjeta de decisión («No, el sandbox es libre»).

@@ -40,8 +40,9 @@ lleva límite de tiempo y ningún proceso hijo lanza otro igual.
 
 - **Sage 50 es solo lectura.** Nadie escribe en Sage. La extracción corre en el
   PC con Windows (driver Pervasive de 32 bits), nunca en el VPS ni en T3 Code.
-- **Nada se escribe en QuickBooks sin la firma de Isaac.** Primero en la empresa
-  de pruebas (sandbox); la empresa real «Quick Service Supplies» solo con
+- **Nada se escribe en la empresa real de QuickBooks sin la firma de Isaac.**
+  Escribir en la empresa de pruebas (sandbox) es libre, dentro del encargo
+  (Isaac, 2026-12-01); la empresa real «Quick Service Supplies» solo con
   «envíalo» de Isaac para esa carga concreta.
 - Nunca se versionan secretos (credenciales de Intuit, contraseña ODBC, tokens),
   datos de clientes, empleados o proveedores, CSV extraídos ni respaldos `.ptb`.

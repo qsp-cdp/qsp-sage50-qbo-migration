@@ -25,8 +25,9 @@ después de la aprobación, se revisa la diferencia y se vuelve a pedir.
 ## Nivel 3 — Datos reales y decisiones de negocio
 
 Cargar o cambiar datos en la empresa real de QuickBooks, tocar credenciales de
-Intuit, cambiar algo en Sage, emitir facturas fiscales reales o enviar datos a
-terceros necesitan encargo y autorización específicos. No se hace «una prueba
+Intuit, emitir facturas fiscales reales o enviar datos a terceros necesitan
+encargo y autorización específicos. Sage no se cambia en ningún nivel: es solo
+lectura (`AGENTS.md`). No se hace «una prueba
 pequeña» en la empresa real para completar una prueba en sandbox.
 
 ## Palabras de aprobación
