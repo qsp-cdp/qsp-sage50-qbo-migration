@@ -2,8 +2,9 @@
 # Un nombre de modelo aquí no demuestra que el modelo se use: comprobar en cada hilo.
 model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
-# En este repo, T3 Code solo revisa y audita: por defecto, solo lectura.
-# Escribir requiere pedir aprobación; el modo elegido en el hilo puede anular esto.
+# Codex (Sol, Astra) solo revisa y audita en este repo: por defecto, solo lectura.
+# Escribe Claude (ver docs/operations/reparto-modelos.md). El modo elegido
+# en el hilo de T3 Code puede anular esto: comprobarlo siempre antes del encargo.
 sandbox_mode = "read-only"
 approval_policy = "on-request"
 
