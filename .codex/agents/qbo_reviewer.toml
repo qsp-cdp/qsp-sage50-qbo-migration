@@ -1,3 +1,5 @@
+# T3 Code 0.1.13 elige el modo de permisos en cada hilo y puede no cargar este rol:
+# trabaja en la copia de lectura (dueño claude) y comprueba modelo y modo en el hilo.
 name = "qbo_reviewer"
 description = "Revisión de rutina, de solo lectura, de un SHA exacto de la migración."
 model = "gpt-6.2-sol"

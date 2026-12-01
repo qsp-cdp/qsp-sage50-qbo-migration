@@ -2,14 +2,25 @@
 
 Decisión de Isaac del 2026-11-30: lo delicado lo auditan Astra y Gemini Carbon.
 
-## Dónde corre
+## Dónde corre (comprobado 2026-12-01, solo lectura)
 
-En el T3 Code de la migración: Isaac confirmó el 2026-11-30 que Gemini Carbon
-está instalado en T3 Code. Los roles de `.codex/agents/` son de Codex (GPT), así
-que para Gemini el rol va en [`GEMINI.md`](../../GEMINI.md) de la raíz y se pega
-además al abrir el hilo. Antes de la primera auditoría, comprobar y anotar aquí:
-nombre exacto del modelo en el selector, modo de permisos del hilo (debe ser solo
-lectura) y si el hilo cargó `GEMINI.md`.
+- T3 Code lo lanza con el proveedor **Antigravity** v1.5.19 (ejecutable ACP, ruta
+  automática, sesión `oauth-personal` de Google). No usa la CLI `gemini`, así que
+  no hay `--sandbox` ni `--approval-mode` que configurar.
+- Modelo: **Gemini 4 Carbon**, `gemini-4-carbon` (no confundir con
+  `gemini-pro-orchestrator`).
+- En T3 solo funciona en Supervised: pide aprobar cada comando. Isaac aprueba solo
+  comandos de lectura (`git show`, `git diff`, `git log`, `cat`, `ls`, `grep`).
+- Trabaja en la copia de lectura (dueño `claude`), donde `codex` no puede escribir.
+- Lento: en la revisión del 2026-11-28 tardó unas 24 horas por las aprobaciones.
+  Conviene darle encargos acotados.
+- No comprobado: si lee `GEMINI.md` y las claves de `~/.gemini/settings.json` del
+  usuario `codex`. Por eso las instrucciones del rol se pegan también al abrir el hilo.
+
+## Consulta previa
+
+El mismo rol opina antes de decidir lo delicado: ver
+[consulta-previa.md](consulta-previa.md).
 
 ## Instrucciones del rol
 

@@ -34,3 +34,20 @@ Actualización 2026-11-30: un solo auditor trabaja a la vez («Puede trabajar 1 
 por vez»), contando todos los proyectos del VPS.
 Actualización 2026-11-30: el T3 Code de la migración va en el mismo VPS, con
 instancia y puerto propios («Si en el mismo VPS»).
+
+## 2026-12-01 T3 Code es el espacio de trabajo; el proyecto de Claude coordina
+Contexto: hasta ahora T3 Code solo revisaba y auditaba, y escribía el proyecto de Claude.
+Decisión: los modelos escriben en el repo desde T3 Code, por rama y PR en borrador;
+el proyecto de Claude coordina. Se mantienen: Sage solo lectura, nada en QuickBooks
+sin la firma de Isaac, auditan Astra y Gemini Carbon, un solo auditor a la vez.
+Quién decidió: Isaac, en el chat del proyecto («Pero T3 Code sería el nuevo espacio
+de trabajo», «Desde aquí coordinamos») y en una tarjeta de decisión («Se trabaja en
+T3 Code»).
+Pendiente: qué modelo escribe en T3 Code.
+
+## 2026-12-01 Astra y Gemini Carbon también son consultores
+Decisión: antes de cambios delicados, como fusionar clientes, se pide opinión a
+Astra y a Gemini Carbon, además de la auditoría posterior. Su opinión es consejo;
+decide Isaac.
+Quién decidió: Isaac, en el chat del proyecto («La idea es que también actúen como
+Consultores…»).

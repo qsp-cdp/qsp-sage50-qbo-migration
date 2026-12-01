@@ -14,14 +14,24 @@
 
 ## Equipo
 
-El reparto vigente está en `docs/operations/reparto-modelos.md`. El orquestador
-(Claude, desde el proyecto de Claude «Migración de Sage 50 Desktop a Quickbooks
-Online Advanced») dirige, reparte, comprueba y prepara la integración. Escriben
-los papeles de `.claude/agents/`. Revisan y auditan, en solo lectura, los roles
-de `.codex/agents/` en T3 Code. Quien escribe un cambio no lo revisa.
+Desde el 2026-12-01 **T3 Code, en el VPS, es el espacio de trabajo**: ahí se
+escribe el código y los documentos, por rama y PR en borrador. El **proyecto de
+Claude coordina**: plan, encargos, decisiones y aprobaciones de Isaac, registro de
+tareas y comprobación de los hallazgos. El reparto vigente está en
+`docs/operations/reparto-modelos.md`.
 
-Lo delicado lleva dos auditorías en serie: Astra y Gemini Carbon. La migración
-usa su propio T3 Code, separado del CDP. Máximo dos escritores a la vez y una
+- Escribe, en un hilo de T3 Code sobre la copia de escritura, el modelo que fija el
+  reparto (propuesta: Claude). Solo en su rama.
+- Revisan y auditan, en hilos de T3 Code **de solo lectura**, los roles de
+  `.codex/agents/` y `GEMINI.md`, sobre la copia de lectura (dueño `claude`), que
+  T3 Code no puede modificar. Antes de pegar el encargo se comprueba en el
+  hilo el modelo y el modo de permisos: si dice escritura, se cambia o no se usa.
+- Quien escribe un cambio no lo revisa, y quien revisa es de otra familia de
+  modelos que quien escribe.
+
+Lo delicado lleva consulta previa y dos auditorías en serie, ambas de Astra y
+Gemini Carbon (ver `docs/operations/consulta-previa.md`); su opinión es consejo. Máximo dos
+escritores a la vez y una
 sola revisión o auditoría a la vez, contada entre todos los proyectos que
 comparten el VPS (Isaac, 2026-11-30). Revisores y auditoría no lanzan subtareas. Toda prueba
 lleva límite de tiempo y ningún proceso hijo lanza otro igual.

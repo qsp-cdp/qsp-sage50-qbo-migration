@@ -1,3 +1,5 @@
+# T3 Code 0.1.13 elige el modo de permisos en cada hilo y puede no cargar este rol:
+# trabaja en la copia de lectura (dueño claude) y comprueba modelo y modo en el hilo.
 # Primera auditoría (Astra). La segunda, de Gemini Carbon, usa las mismas
 # instrucciones: docs/operations/auditor-gemini.md.
 name = "qbo_auditor"
