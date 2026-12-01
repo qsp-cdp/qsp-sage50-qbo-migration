@@ -10,7 +10,8 @@ Entrada: [`AGENTS.md`](AGENTS.md), [`handoff`](docs/operations/handoff.md),
 - T3 Code en el VPS (0.1.13, usuario `codex`, puerto 3773 local) es el espacio
   de trabajo. Copia de lectura para revisión y auditoría:
   `/srv/migracion-qbo/workspaces/claude/qsp-sage50-qbo-migration` (dueño `claude`).
-  Copia de escritura: por crear.
+  Copia de escritura (dueño `codex`, creada el 2026-12-01):
+  `/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`.
 - El proyecto de Claude coordina: plan, encargos, decisiones de Isaac, registro.
 - Los hilos de revisión y auditoría se comprueban en solo lectura antes de usarse.
 

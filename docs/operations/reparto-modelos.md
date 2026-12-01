@@ -28,8 +28,8 @@ workspace-write y esfuerzo Medium). Por eso la protección es de archivos:
 - **Copia de lectura**: `/srv/migracion-qbo/workspaces/claude/qsp-sage50-qbo-migration`,
   de dueño `claude`, permisos 755. T3 corre como `codex`, que puede leerla pero no
   escribir. Ahí trabajan revisor, consultores y auditores, en Supervised.
-- **Copia de escritura**: una copia aparte que pueda escribir `codex` (por crear;
-  propuesta `/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`). Solo
+- **Copia de escritura**: una copia aparte de dueño `codex` (creada el 2026-12-01,
+  `/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`). Solo
   la usa el escritor.
 - Antes de cada encargo se comprueba en el hilo: modelo, esfuerzo, modo y copia.
 - Pendiente de comprobar: si git en `codex` acepta la copia de lectura (aviso de
