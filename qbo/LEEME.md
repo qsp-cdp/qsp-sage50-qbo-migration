@@ -1,6 +1,6 @@
 # Conexión con la empresa de pruebas de QuickBooks (sandbox)
 
-`qbo_sandbox.py` conecta la app **sage-migration** de Intuit Developer con una empresa de
+`qbo_sandbox.py` conecta la app **Test App** (espacio «QSS - Sandbox») de Intuit Developer con una empresa de
 pruebas mediante OAuth 2.0 (flujo authorization_code). Solo usa la biblioteca estándar de
 Python 3.9 o superior: no hay nada que instalar. **Solo habla con el sandbox**: la dirección de
 la API es fija (`sandbox-quickbooks.api.intuit.com`) y no hay modo producción.
@@ -22,7 +22,7 @@ Como usuario `codex`, desde la copia de escritura ya actualizada a `main`
 (`/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`):
 
 ```bash
-read -rsp 'Client Secret: ' QBO_CLIENT_SECRET; echo; export QBO_CLIENT_SECRET QBO_CLIENT_ID=AB7wEZ3beI2lhIRM3gkLVGcLxqxZX7E3z9gdVDDB1eYT4ZjLVf
+read -rsp 'Client Secret: ' QBO_CLIENT_SECRET; echo; export QBO_CLIENT_SECRET QBO_CLIENT_ID=ABcFQH3dTPpVnQbxmSXIPPmndw8x7jBwqaNLd235dDEk9lK1GN
 python3 qbo/qbo_sandbox.py conectar --pegar
 python3 qbo/qbo_sandbox.py empresa
 ```
@@ -39,7 +39,7 @@ consola; al cerrarla desaparece.
 ## En una PC con navegador (PowerShell)
 
 ```powershell
-$env:QBO_CLIENT_ID     = 'AB7wEZ3beI2lhIRM3gkLVGcLxqxZX7E3z9gdVDDB1eYT4ZjLVf'
+$env:QBO_CLIENT_ID     = 'ABcFQH3dTPpVnQbxmSXIPPmndw8x7jBwqaNLd235dDEk9lK1GN'
 $env:QBO_CLIENT_SECRET = Read-Host 'Pega el Client Secret'
 python qbo\qbo_sandbox.py conectar   # abre el navegador y espera en localhost:8000
 ```
