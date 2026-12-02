@@ -1,0 +1,81 @@
+# Conexión con la empresa de pruebas de QuickBooks (sandbox)
+
+`qbo_sandbox.py` conecta la app **sage-migration** de Intuit Developer con una empresa de
+pruebas mediante OAuth 2.0 (flujo authorization_code). Solo usa la biblioteca estándar de
+Python 3.9 o superior: no hay nada que instalar. **Solo habla con el sandbox**: la dirección de
+la API es fija (`sandbox-quickbooks.api.intuit.com`) y no hay modo producción.
+
+Origen: `qbo-sandbox/` de los archivos del proyecto de Claude (23 nov 2026). Novedad aquí: el
+modo `--pegar`, para conectar desde el VPS, que no tiene navegador.
+
+## Antes de la primera vez
+
+1. Iniciar sesión en developer.intuit.com y aceptar los términos de servicio si los pide.
+2. En la app, pestaña **Keys and credentials**, sección **Development**, la lista de Redirect
+   URIs debe incluir exactamente `http://localhost:8000/callback`.
+3. En esa misma pestaña está el **Client Secret**. Se pega solo en la consola, cuando el
+   comando lo pide. Nunca en chats, archivos ni commits.
+
+## En el VPS (lo normal): un comando por línea
+
+Como usuario `codex`, desde la copia de escritura ya actualizada a `main`
+(`/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`):
+
+```bash
+read -rsp 'Client Secret: ' QBO_CLIENT_SECRET; echo; export QBO_CLIENT_SECRET QBO_CLIENT_ID=AB7wEZ3beI2lhIRM3gkLVGcLxqxZX7E3z9gdVDDB1eYT4ZjLVf
+python3 qbo/qbo_sandbox.py conectar --pegar
+python3 qbo/qbo_sandbox.py empresa
+```
+
+`conectar --pegar` muestra una dirección de Intuit. Se abre en el navegador de la PC, se inicia
+sesión y se elige la empresa de pruebas. Al final el navegador va a
+`http://localhost:8000/callback?...` y dice que no puede abrir la página: es lo esperado. Se copia
+la dirección completa de la barra y se pega en la consola. El código de esa dirección sirve una
+sola vez y caduca en minutos.
+
+`read -s` no muestra lo que se pega ni lo guarda en el historial. La variable vive solo en esa
+consola; al cerrarla desaparece.
+
+## En una PC con navegador (PowerShell)
+
+```powershell
+$env:QBO_CLIENT_ID     = 'AB7wEZ3beI2lhIRM3gkLVGcLxqxZX7E3z9gdVDDB1eYT4ZjLVf'
+$env:QBO_CLIENT_SECRET = Read-Host 'Pega el Client Secret'
+python qbo\qbo_sandbox.py conectar   # abre el navegador y espera en localhost:8000
+```
+
+## Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `conectar` / `conectar --pegar` | Autoriza con un `state` aleatorio, lo verifica, canjea el código y guarda tokens y `realmId`. |
+| `empresa` | `GET /v3/company/<realmId>/companyinfo/<realmId>`: nombre y país de la empresa de pruebas. |
+| `usuario` | `userinfo` de OpenID: quién autorizó. |
+| `renovar` | Fuerza la renovación. También se renueva solo si faltan menos de 2 minutos o la API da 401. |
+| `estado` | Vigencias de los tokens, sin mostrarlos. |
+
+## Dónde quedan los tokens
+
+En `~/.qsp-qbo/tokens_sandbox.json` del usuario que lo ejecuta (en el VPS, `/home/codex/.qsp-qbo/`),
+con permisos 600 y fuera de cualquier repositorio (`.gitignore` además excluye `tokens*.json`).
+Se cambia con `QBO_TOKEN_FILE`. El access token dura una hora; el refresh token unos 100 días y
+cambia con el uso, por eso se guarda siempre el último.
+
+## Errores frecuentes
+
+- **«Sign up or Sign in ... Terms of Service»** en Intuit Developer: falta aceptar los términos
+  nuevos en developer.intuit.com.
+- **Faltan variables de entorno**: se abrió otra consola; repite la línea `read ...`.
+- **redirect_uri no es válida**: falta `http://localhost:8000/callback` en la app, o no coincide
+  carácter por carácter.
+- **state no coincide**: se pegó la dirección de un intento anterior. Repite `conectar --pegar`.
+- **invalid_grant al canjear**: el código caducó o ya se usó. Repite `conectar --pegar`.
+- **El refresh token ya no es válido**: ejecuta `conectar` otra vez.
+- Los errores de la API incluyen `intuit_tid`, el identificador que pide el soporte de Intuit.
+
+## Lo que se dejó fuera a propósito
+
+- **Pagos**: la migración no cobra tarjetas; no se pide `com.intuit.quickbooks.payment`.
+- **Alcances `phone` y `address`**: no hacen falta.
+- **Guardar el Client Secret en disco** para que los agentes de T3 Code renueven solos: se
+  decidirá aparte (toca credenciales de Intuit, nivel 3 de `docs/autonomy-policy.md`).
