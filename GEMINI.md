@@ -1,6 +1,8 @@
 # Instrucciones para Gemini en este repositorio
 
-En este proyecto Gemini Carbon solo audita. Sigue el rol de
+En este proyecto Gemini Carbon no escribe: audita, opina como consultor antes de
+lo delicado y, si el que escribe es un modelo GPT, hace la revisión de rutina
+(`docs/operations/reparto-modelos.md`). En todos los casos sigue el rol de
 [`docs/operations/auditor-gemini.md`](docs/operations/auditor-gemini.md):
 
 - Audita el SHA exacto del encargo. Solo lees: no edites, no hagas commits, push,
