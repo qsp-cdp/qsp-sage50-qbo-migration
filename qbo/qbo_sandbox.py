@@ -20,6 +20,7 @@ Variables de entorno:
     QBO_CLIENT_SECRET   obligatorio. Client Secret de la misma pestaña. NUNCA va en archivos.
     QBO_REDIRECT_URI    opcional. Por defecto http://localhost:8000/callback.
                         Debe estar registrada tal cual en la app (Redirect URIs).
+    QBO_REALM_ID        opcional. Si se define, 'conectar' rechaza cualquier otra empresa de pruebas.
     QBO_TOKEN_FILE      opcional. Por defecto ~/.qsp-qbo/tokens_sandbox.json (fuera del repo).
 
 Reglas de seguridad:
@@ -96,6 +97,7 @@ def leer_config():
         "client_id": client_id,
         "client_secret": client_secret,
         "redirect_uri": os.environ.get("QBO_REDIRECT_URI", DEFAULT_REDIRECT).strip(),
+        "realm_esperado": os.environ.get("QBO_REALM_ID", "").strip(),
         "token_file": Path(os.environ.get("QBO_TOKEN_FILE", str(DEFAULT_TOKEN_FILE))),
     }
 
@@ -266,6 +268,9 @@ def conectar(cfg, pegar=False):
     else:
         webbrowser.open(url)
         code, realm_id = _esperar_callback(cfg["redirect_uri"], state)
+    if cfg.get("realm_esperado") and realm_id != cfg["realm_esperado"]:
+        raise ErrorQBO(f"Elegiste la empresa {realm_id}, pero QBO_REALM_ID pide {cfg['realm_esperado']}. "
+                       "Repite 'conectar' y elige la empresa correcta. No se guardó nada.")
     resp = _pedir_token(
         cfg,
         {"grant_type": "authorization_code", "code": code, "redirect_uri": cfg["redirect_uri"]},

@@ -16,13 +16,19 @@ modo `--pegar`, para conectar desde el VPS, que no tiene navegador.
 3. En esa misma pestaña está el **Client Secret**. Se pega solo en la consola, cuando el
    comando lo pide. Nunca en chats, archivos ni commits.
 
+## Empresa de pruebas
+
+«Advanced Sandbox Company US b028», realmId `9341458808616337`, edición Advanced como la empresa
+real (creada el 2 dic 2026). Hay otra, «IES Sandbox Company US 2dc6» (Enterprise Suite), que no se
+usa. `QBO_REALM_ID` hace que `conectar` rechace cualquier empresa que no sea la Advanced.
+
 ## En el VPS (lo normal): un comando por línea
 
 Como usuario `codex`, desde la copia de escritura ya actualizada a `main`
 (`/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`):
 
 ```bash
-read -rsp 'Client Secret: ' QBO_CLIENT_SECRET; echo; export QBO_CLIENT_SECRET QBO_CLIENT_ID=ABcFQH3dTPpVnQbxmSXIPPmndw8x7jBwqaNLd235dDEk9lK1GN
+read -rsp 'Client Secret: ' QBO_CLIENT_SECRET; echo; export QBO_CLIENT_SECRET QBO_CLIENT_ID=ABcFQH3dTPpVnQbxmSXIPPmndw8x7jBwqaNLd235dDEk9lK1GN QBO_REALM_ID=9341458808616337
 python3 qbo/qbo_sandbox.py conectar --pegar
 python3 qbo/qbo_sandbox.py empresa
 ```
@@ -40,6 +46,7 @@ consola; al cerrarla desaparece.
 
 ```powershell
 $env:QBO_CLIENT_ID     = 'ABcFQH3dTPpVnQbxmSXIPPmndw8x7jBwqaNLd235dDEk9lK1GN'
+$env:QBO_REALM_ID      = '9341458808616337'
 $env:QBO_CLIENT_SECRET = Read-Host 'Pega el Client Secret'
 python qbo\qbo_sandbox.py conectar   # abre el navegador y espera en localhost:8000
 ```
