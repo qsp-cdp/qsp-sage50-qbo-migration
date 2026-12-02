@@ -15,7 +15,7 @@ Carbon según [consulta-previa.md](consulta-previa.md). Decide Isaac.
    crudos), pruebas con límite de tiempo y formato de retorno.
 2. Se abre un hilo de escritura en T3 Code (proveedor «Claude»), en la copia de
    escritura y rama
-   `t3/<tarea>`. Se comprueba el modelo efectivo antes de pegar el encargo.
+   `claude/<tarea>` (`AGENTS.md`). Se comprueba el modelo efectivo antes de pegar el encargo.
 3. El escritor trabaja, corre las pruebas, hace commit y abre el PR en borrador.
    No integra, no aprueba su propio PR y no activa la integración automática.
 

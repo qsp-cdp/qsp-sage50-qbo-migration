@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "command(git status)", "command(git rev-parse)", "command(git ls-files)",
+      "command(ls)", "command(wc)", "command(pwd)"
+    ],
+    "deny": [
+      "command(git push)", "command(git commit)", "command(git reset)",
+      "command(git checkout)", "command(git clean)", "command(git config)",
+      "command(rm)", "command(mv)", "command(cp)", "command(tee)", "command(chmod)",
+      "command(chown)", "command(chattr)", "command(sudo)", "command(su)",
+      "command(curl)", "command(wget)",
+      "read_file(/home/codex/.codex)", "read_file(/home/codex/.gemini)",
+      "read_file(/home/codex/.ssh)", "read_file(/home/codex/.t3)",
+      "read_file(/home/codex/.config)", "read_file(/home/codex/.git-credentials)",
+      "read_file(/home/codex/.gitconfig)"
+    ],
+    "ask": ["command(*)"]
+  }
+}

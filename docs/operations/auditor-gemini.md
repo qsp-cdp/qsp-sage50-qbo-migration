@@ -17,43 +17,39 @@ Decisión de Isaac del 2026-11-30: lo delicado lo auditan Astra y Gemini Carbon.
 - No comprobado: si lee `GEMINI.md` y las claves de `~/.gemini/settings.json` del
   usuario `codex`. Por eso las instrucciones del rol se pegan también al abrir el hilo.
 
-## Menos aprobaciones (aprobada por Isaac y aplicada el 2026-12-01)
+## Menos aprobaciones (aprobada por Isaac el 2026-12-01, corregida tras la auditoría de prueba)
 
 Antigravity tiene listas de permisos `allow`, `ask` y `deny` en
 `~/.gemini/antigravity-cli/settings.json` (documentación oficial,
 antigravity.google/docs/permissions; la prioridad es Deny > Ask > Allow y
 `command(...)` compara por prefijo, palabra a palabra). En T3 Code corre como el
-usuario `codex`, así que el archivo sería `/home/codex/.gemini/antigravity-cli/settings.json`
-y solo lo puede editar root. Propuesta: permitir sin preguntar solo comandos de
-lectura y negar los de escritura; lo demás sigue preguntando.
+usuario `codex`, así que el archivo es `/home/codex/.gemini/antigravity-cli/settings.json`.
 
-```json
-{
-  "permissions": {
-    "allow": [
-      "command(git show)", "command(git diff)", "command(git log)",
-      "command(git status)", "command(git rev-parse)", "command(git ls-files)",
-      "command(git grep)", "command(git blame)",
-      "command(cat)", "command(ls)", "command(head)", "command(tail)",
-      "command(wc)", "command(grep)", "command(pwd)"
-    ],
-    "deny": [
-      "command(git push)", "command(git commit)", "command(git reset)",
-      "command(git checkout)", "command(git clean)", "command(rm)",
-      "command(sudo)", "command(curl)", "command(wget)",
-      "read_file(/home/codex/.codex)", "read_file(/home/codex/.gemini)",
-      "read_file(/home/codex/.ssh)"
-    ],
-    "ask": ["command(*)"]
-  }
-}
-```
+- La lista vigente está en [`config/antigravity-settings.json`](../../config/antigravity-settings.json);
+  no se copia aquí para no tener dos versiones.
+- La instala root con [`scripts/aplicar-ajustes-gemini.sh`](../../scripts/aplicar-ajustes-gemini.sh):
+  queda de dueño root, modo 644 e inmutable (`chattr +i`), así que ni `codex` ni
+  Gemini pueden cambiarla, moverla ni borrarla. Para cambiarla se edita el archivo
+  del repo por PR y root vuelve a ejecutar el script.
 
-Riesgo: bajo. Gemini trabaja en la copia de dueño `claude`, donde no puede escribir,
-y los comandos permitidos solo leen. Quedan fuera `sed`, `find` y `awk` porque
-pueden modificar archivos. El archivo vale para todo uso de Gemini del usuario
-`codex` en T3 (también el del CDP). **No comprobado**: que Antigravity lanzado por
-T3 Code como ACP lea este archivo; se verifica con una auditoría de prueba.
+Por qué la lista es más corta que la aprobada el 2026-12-01 (auditoría de prueba,
+[`docs/auditorias/2026-12-01-prueba-t3code.md`](../auditorias/2026-12-01-prueba-t3code.md)):
+
+- `git diff`, `git show` y `git log` aceptan `--output=<archivo>`, que escribe
+  donde `codex` pueda escribir, y `--ext-diff`; `git grep -O` abre un programa.
+  Como la comparación es por prefijo, no se pueden permitir sin permitir esas
+  opciones. Pasan a preguntar.
+- `cat`, `head`, `tail` y `grep` leen cualquier archivo de `codex`, incluidas sus
+  credenciales; las reglas `read_file` no cubren la consola. Pasan a preguntar.
+  Gemini puede leer el repo con su herramienta propia de lectura, que sí respeta
+  esas reglas.
+- Quedan permitidos sin preguntar solo `git status`, `git rev-parse`,
+  `git ls-files`, `ls`, `wc` y `pwd`, que no escriben ni muestran contenido de
+  archivos.
+
+Riesgo restante: bajo. Lo demás pide aprobación, e Isaac aprueba solo lecturas
+dentro del repo. **No comprobado**: que Antigravity no necesite escribir en ese
+archivo; si falla al arrancar, root ejecuta `chattr -i` sobre él y se avisa.
 
 ## Consulta previa
 
