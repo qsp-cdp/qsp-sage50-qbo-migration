@@ -41,13 +41,35 @@ informe de Astra. Arrancó leyendo su rol («los permisos del auditor restringen
 ejecución a comandos de lectura») y ejecutó comandos de lectura **sin pedir
 aprobación**: la lista de `settings.json` sí reduce las aprobaciones.
 
-**Pendiente:** el PC Gerencia se desconectó a las ~22:27 y el hilo no aparece en
-la web local del VPS, así que su dictamen no se ha podido leer. Se añade aquí
-cuando esté disponible.
+Terminó a las ~22:30 UTC (6 min 41 s), sin aprobaciones pendientes. Comprobó
+`HEAD` d34e7f5 y árbol limpio en la copia de lectura (dueño `claude`), y que
+cargó `GEMINI.md`. Leído el 2026-12-02 desde la web local de T3 Code en el VPS.
+
+**Veredicto: NO APTO.** Coincide con Astra en lo esencial sin haber visto su
+informe.
+
+| # | Sev. | Hallazgo de Gemini (resumen) | Verificación del proyecto de Claude |
+|---|---|---|---|
+| G1 | Alta | Política frente a `AGENTS.md`: sandbox en Nivel 1, «cambiar algo en Sage» autorizable; la política no prohíbe subir secretos o datos al repo. | Coincide con el 1 de Astra. Resuelto por decisión de Isaac (PR #4). La prohibición de secretos y datos sí está en `AGENTS.md:46-48`, que manda junto a la política. |
+| G2 | Alta | `settings.json` creado como `codex`, no root; afecta a todo Gemini de `codex`, también el CDP. | Coincide con el 5 de Astra. Corregido en el PR #5 (root, 644, inmutable). |
+| G3 | Alta | `cat`/`grep`/`git diff --output` leen o escriben fuera del repo sin preguntar; `git -C <ruta> push` esquiva el `deny` por prefijo; faltan `.t3` y `.gitconfig`. | Coincide con el 2 y 3 de Astra. Corregido en el PR #5; lo no permitido cae en «preguntar». `timeout` no se permite: abriría cualquier comando. |
+| G4 | Media | `.codex/config.toml:11-15` activa subagentes para Sol y Astra, que no deben delegar. | Confirmado. Corregido en el PR #5 (`enabled = false`). |
+| G5 | Media | `preparar-t3code.sh`: no comprueba root, oculta el fallo del clon; y las credenciales de GitHub de `codex` las heredan todos los hilos de `codex`. | Script: coincide con el 6 de Astra, corregido en el PR #5. Credenciales compartidas: confirmado como riesgo; lo contiene el modo Supervised (Isaac aprueba solo lecturas). Queda para la separación de instancias. |
+| G6 | Media | Ramas `t3/` frente a `claude/`; quién escribe documentos; la consulta previa junta las respuestas antes de que responda el segundo. | Ramas y consulta previa: corregidos en el PR #5. «Quién escribe documentos»: no es contradicción, el proyecto de Claude escribe la coordinación y T3 el trabajo. |
+| G7 | Media | `task-register.md` desactualizado. | Coincide con el 8 de Astra. Corregido en este PR. |
+| G8 | Baja | Palabras de aprobación sin procedimiento propio; Gemini sin la lista contable de `qbo_auditor.toml`; falta «NO CONCLUYENTE». | Confirmado, baja. Se deja para un PR de documentos. |
+
+No pudo comprobar: permisos reales en disco, si Antigravity aplica `settings.json`
+(lo observamos: sí, corrió lecturas sin preguntar) ni si T3 Code corre separado
+del CDP (no lo está: una sola instancia).
 
 ## Resultado de la prueba
 
 - Circuito: funciona (hilo nuevo, carpeta de lectura, Supervised, uno a la vez).
 - Solo lectura: comprobado para Astra (`SOLO_LECTURA`).
 - Aprobaciones de Gemini: reducidas (corrió lecturas sin preguntar).
-- El contenido auditado **no es apto** hasta corregir los hallazgos 2, 3 y 5 (el 1 lo resolvió Isaac el 2026-12-01).
+- Los dos auditores, por separado, dieron NO APTO por los mismos problemas de
+  fondo. El 1 lo resolvió Isaac el 2026-12-01; 2, 3, 5, 6, 7, G4 y la consulta
+  previa se corrigen en el PR #5. Quedan G5 (credenciales compartidas, con la
+  separación de instancias) y G8 (baja).
+- La prueba pasa: el circuito de auditoría funciona y encuentra fallos reales.
