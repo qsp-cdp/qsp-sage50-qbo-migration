@@ -54,7 +54,7 @@ Se conservan los números de Sage (QBO permite hasta 7 caracteres; hay que activ
 
 ## Puntos que necesitan decisión o confirmación
 
-1. **Crear solo las cuentas en uso** (90) o las 195. Recomendado: solo las en uso.
+1. ~~Crear solo las cuentas en uso (90) o las 195.~~ Decidido por Isaac el 2026-12-02: solo las 90 en uso.
 2. **Asientos con fecha futura en Sage.** Ya hay asientos fechados hasta el
    31 dic 2026 (planilla, alquiler, cuentas por pagar, sitio web). Antes del corte
    hay que confirmar que son reales, porque entran en la balanza del 31 dic.

@@ -60,3 +60,10 @@ firma de Isaac para todo QuickBooks y la política dejaba el sandbox en Nivel 1.
 Decisión: el sandbox es libre dentro del encargo; la empresa real sigue necesitando
 «envíalo» para cada carga. Sage sigue siendo solo lectura en todos los niveles.
 Quién decidió: Isaac, en una tarjeta de decisión («No, el sandbox es libre»).
+
+## 2026-12-02 Plan de cuentas: solo las cuentas en uso
+Contexto: el mapeo (`docs/mapeo-plan-de-cuentas.md`) halló 105 de 195 cuentas de Sage
+sin saldo ni movimiento en 12 meses (copia del 2026-07-23).
+Decisión: en QBO se crean solo las 90 en uso (85 nuevas y 5 de sistema renombradas).
+Una cuenta «no crear» con saldo en la balanza del 31 dic pasa a «crear».
+Quién decidió: Isaac, en una tarjeta de decisión («Solo las 90 en uso»).
