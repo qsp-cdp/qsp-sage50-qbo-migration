@@ -12,7 +12,8 @@
       "command(curl)", "command(wget)",
       "read_file(/home/codex/.codex)", "read_file(/home/codex/.gemini)",
       "read_file(/home/codex/.ssh)", "read_file(/home/codex/.t3)",
-      "read_file(/home/codex/.config)", "read_file(/home/codex/.git-credentials)"
+      "read_file(/home/codex/.config)", "read_file(/home/codex/.git-credentials)",
+      "read_file(/home/codex/.gitconfig)"
     ],
     "ask": ["command(*)"]
   }

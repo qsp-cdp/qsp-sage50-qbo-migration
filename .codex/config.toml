@@ -8,8 +8,9 @@ model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 approval_policy = "on-request"
 
+# Revisores y auditores no lanzan subtareas (AGENTS.md).
 [agents]
-enabled = true
+enabled = false
 max_concurrent_threads_per_session = 1
 default_subagent_model = "gpt-6.2-sol"
 default_subagent_reasoning_effort = "high"

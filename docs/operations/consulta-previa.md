@@ -28,8 +28,9 @@ No se consulta lo rutinario ni lo ya decidido.
 2. Cada consultor responde en su propio hilo de T3 Code de solo lectura, uno
    después del otro (un solo auditor o consultor a la vez), sin ver la respuesta
    del otro.
-3. Sus respuestas se añaden al mismo archivo, con modelo, fecha y modo de
-   permisos comprobado.
+3. Las dos respuestas se añaden al archivo solo después de recoger ambas, para
+   que el segundo consultor no lea la del primero. Con cada una: modelo, fecha y
+   modo de permisos comprobado.
 4. El proyecto de Claude resume coincidencias y diferencias y lleva a Isaac una
    recomendación. Lo que Isaac decida va a `docs/decisions.md` con enlace a la
    consulta.
