@@ -8,7 +8,7 @@ cargado en sandbox / cargado en real), PR y SHA, evidencia, siguiente paso, fech
 | Montar el modelo de T3 Code | integrado | PR #1 `65c592d`, PR #2, PR #3 `d34e7f5`, PR #5 `808a464` | proyecto T3 con copia de lectura y de escritura; lista de Gemini instalada por root e inmutable (2026-12-02, salida del script vista en captura de Isaac) | comprobar en la próxima auditoría que Gemini arranca con la lista bloqueada | 2026-12-02 |
 | Auditoría de prueba en T3 Code | integrado | PR #4 `a1d0c32` | `docs/auditorias/2026-12-01-prueba-t3code.md` (Astra y Gemini: no apto; correcciones en PR #5) | quedan G5 (credenciales de GitHub de `codex` compartidas) y G8 (documentos, baja) | 2026-12-02 |
 | Separar la instancia de T3 Code de la del CDP | pendiente | — | decisión de Isaac del 2026-11-30; resuelve también G5 | plan de separación | 2026-12-02 |
-| Conectar sandbox de QBO | pendiente | — | código en archivos del proyecto (`qbo-sandbox/`), fuera del repo; el sandbox ya no necesita firma (2026-12-01) | traerlo al repo por PR; Isaac lo ejecuta con su secreto | 2026-12-02 |
+| Conectar sandbox de QBO | en revisión | este PR | `qbo/qbo_sandbox.py` con modo `--pegar` para el VPS; probado contra un servidor falso, no contra Intuit | Isaac acepta los términos de Intuit Developer, integra y ejecuta con su secreto | 2026-12-02 |
 | Reglas de fusión de clientes | pendiente de firma | — | `revision-duplicados-arranque.xlsx` (fuera del repo) | Firma de Isaac | 2026-11-23 |
 | Mapeo del plan de cuentas | pendiente | — | — | — | 2026-11-23 |
 | Saldos iniciales al 31 dic | pendiente | — | — | — | 2026-11-23 |
