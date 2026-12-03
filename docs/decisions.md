@@ -67,3 +67,9 @@ sin saldo ni movimiento en 12 meses (copia del 2026-07-23).
 Decisión: en QBO se crean solo las 90 en uso (85 nuevas y 5 de sistema renombradas).
 Una cuenta «no crear» con saldo en la balanza del 31 dic pasa a «crear».
 Quién decidió: Isaac, en una tarjeta de decisión («Solo las 90 en uso»).
+
+## 2026-12-03 Consultar a Fable 5.2, Astra 6.2 y Gemini Carbon en los pasos decisivos
+Decisión: en los pasos decisivos o complicados se pide consultoría a los tres antes de avanzar.
+Amplía la consulta previa del 2026-12-01 (que era solo con Astra y Gemini Carbon).
+Quién decidió: Isaac, en el chat del proyecto («Para avanzar sin dudas»).
+Primera aplicación: `docs/consultas/2026-12-03-plan-de-cuentas.md`.

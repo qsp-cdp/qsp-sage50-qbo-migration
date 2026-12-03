@@ -1,8 +1,11 @@
-# Consulta previa a Astra y Gemini Carbon
+# Consulta previa a Fable 5.2, Astra 6.2 y Gemini Carbon
 
 Isaac, 2026-12-01: «La idea es que también actúen como Consultores. Cuando
 necesitemos hacer cambios como fusionar clientes, etc. La opinión de ellos nos
 puede ayudar a avanzar más rápido y más seguros.»
+
+Isaac, 2026-12-03: «Cuando tengamos pasos decisivos o complicados, pedimos consultoría de
+Fable 5.2, Astra 6.2 y Gemini Carbon. Para avanzar sin dudas.»
 
 Además de auditar después, Astra y Gemini Carbon opinan **antes** de decidir. Su
 opinión es consejo: la decisión y la firma antes de tocar QuickBooks son de Isaac.
@@ -25,11 +28,11 @@ No se consulta lo rutinario ni lo ya decidido.
    `docs/consultas/<fecha>-<tema>.md`: la decisión pendiente, las opciones con
    su recomendación, los datos que la sostienen (solo totales y muestras sin
    nombres, nunca datos crudos de clientes) y las preguntas concretas.
-2. Cada consultor responde en su propio hilo de T3 Code de solo lectura, uno
+2. Cada consultor (Fable 5.2, Astra 6.2 y Gemini Carbon) responde en su propio hilo de T3 Code de solo lectura, uno
    después del otro (un solo auditor o consultor a la vez), sin ver la respuesta
    del otro.
-3. Las dos respuestas se añaden al archivo solo después de recoger ambas, para
-   que el segundo consultor no lea la del primero. Con cada una: modelo, fecha y
+3. Las respuestas se añaden al archivo solo después de recogerlas todas, para
+   que ningún consultor lea la de otro. Con cada una: modelo, fecha y
    modo de permisos comprobado.
 4. El proyecto de Claude resume coincidencias y diferencias y lleva a Isaac una
    recomendación. Lo que Isaac decida va a `docs/decisions.md` con enlace a la
