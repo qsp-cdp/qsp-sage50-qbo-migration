@@ -42,6 +42,21 @@ servidor escuchando, así que no hace falta. Comprobación: `python3 qbo/qbo_san
 Ojo: el chat del proyecto oculta los números de 16 dígitos seguidos; por eso el realm ID no se
 teclea.
 
+## Guardar el secreto en el VPS (decidido por Isaac el 3 dic 2026)
+
+Para que los agentes de T3 Code usen el sandbox sin que Isaac teclee el secreto cada vez, como
+usuario `codex`:
+
+```bash
+python3 qbo/qbo_sandbox.py guardar-secreto
+```
+
+Lo pide sin mostrarlo y lo guarda en `/home/codex/.qsp-qbo/client_secret` (carpeta 700, archivo
+600: solo `codex` y root lo leen). El script lo usa solo si no hay `QBO_CLIENT_SECRET`, y se
+niega a leerlo si otros usuarios tienen permiso. Gemini tiene prohibido leer `/home/codex/.qsp-qbo`
+(`config/antigravity-settings.json`). Solo vale para el sandbox: las llaves de producción de la
+empresa real no se guardan así. Para quitarlo: `python3 qbo/qbo_sandbox.py borrar-secreto`.
+
 ## En el VPS con SSH (un comando por línea)
 
 Como usuario `codex`, desde la copia de escritura ya actualizada a `main`
@@ -104,5 +119,3 @@ cambia con el uso, por eso se guarda siempre el último.
 
 - **Pagos**: la migración no cobra tarjetas; no se pide `com.intuit.quickbooks.payment`.
 - **Alcances `phone` y `address`**: no hacen falta.
-- **Guardar el Client Secret en disco** para que los agentes de T3 Code renueven solos: se
-  decidirá aparte (toca credenciales de Intuit, nivel 3 de `docs/autonomy-policy.md`).
