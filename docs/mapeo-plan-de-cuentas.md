@@ -3,8 +3,10 @@
 Versión 1 — 2026-12-02. Propuesta para revisión de Isaac y del contador. Nada se
 ha creado todavía en QuickBooks (ni sandbox ni empresa real).
 
-Tabla completa: [`mapeo/plan-de-cuentas.csv`](../mapeo/plan-de-cuentas.csv), una fila
-por cuenta de Sage (195). Se regenera con `scripts/generar_mapeo_cuentas.py`.
+El mapeo vive en `scripts/generar_mapeo_cuentas.py`: el diccionario `M` (tipo, subtipo,
+nombre y nota de cada una de las 195 cuentas) y `EN_USO` (las 90 que pasan a QBO). La tabla
+completa `mapeo/plan-de-cuentas.csv` se genera con ese script y el volcado de actividad de
+Sage; no va al repo porque `.gitignore` excluye todo CSV.
 
 ## De dónde salen los datos
 

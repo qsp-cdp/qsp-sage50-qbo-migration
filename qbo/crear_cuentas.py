@@ -3,7 +3,8 @@
 """
 crear_cuentas.py · Carga el plan de cuentas del mapeo en la empresa de PRUEBAS de QuickBooks
 
-Lee mapeo/plan-de-cuentas.csv (decisión de Isaac del 2 dic 2026: solo las cuentas en uso) y:
+Toma las 90 cuentas en uso de scripts/generar_mapeo_cuentas.py (decisión de Isaac del 2 dic
+2026; el CSV del mapeo no va al repo) y:
   - crea las cuentas con acción «crear» (número de Sage, nombre, tipo y subtipo de QBO);
   - renombra las cuentas de sistema que QBO ya trae (acción «usar la de QBO»), buscándolas por
     subtipo: Cuentas por Cobrar, Inventario, Cuentas por Pagar, Opening Balance Equity y
@@ -19,7 +20,6 @@ Exit codes: 0 = OK · 1 = hubo errores de la API · 2 = error de uso o de entorn
 """
 
 import argparse
-import csv
 import json
 import sys
 import urllib.parse
@@ -30,7 +30,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import qbo_sandbox as qs  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parent.parent
-CSV_MAPEO = RAIZ / "mapeo" / "plan-de-cuentas.csv"
+sys.path.insert(0, str(RAIZ / "scripts"))
+import generar_mapeo_cuentas as gm  # noqa: E402
 MINOR = "75"
 
 # Subtipo de la cuenta que QBO ya trae, por número de Sage.
@@ -43,11 +44,10 @@ SISTEMA = {
 }
 
 
-def leer_mapeo(ruta=CSV_MAPEO):
-    filas = list(csv.DictReader(open(ruta, encoding="utf-8")))
-    usar = [f for f in filas if f["accion"] in ("crear", "usar la de QBO")]
-    if len(filas) != 195 or len(usar) != 90:
-        raise qs.ErrorQBO(f"El mapeo no es el esperado: {len(filas)} filas, {len(usar)} en uso (195 y 90).", 2)
+def leer_mapeo():
+    usar = gm.cuentas_en_uso()
+    if len(usar) != 90 or {f["qbo_numero"] for f in usar if f["accion"] != "crear"} != set(SISTEMA):
+        raise qs.ErrorQBO(f"El mapeo no es el esperado: {len(usar)} cuentas en uso (deben ser 90).", 2)
     return usar
 
 

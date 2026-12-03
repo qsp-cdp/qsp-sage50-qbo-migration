@@ -10,6 +10,6 @@ cargado en sandbox / cargado en real), PR y SHA, evidencia, siguiente paso, fech
 | Separar la instancia de T3 Code de la del CDP | pendiente | — | decisión de Isaac del 2026-11-30; resuelve también G5 | plan de separación | 2026-12-02 |
 | Conectar sandbox de QBO | hecho | PR #7 `b85b13f`, PR #9 `6569342`, este PR | conectado desde el VPS (usuario codex) a «Advanced Sandbox Company US b028»; `empresa` respondió nombre y país US (2026-12-03); secreto rotado el mismo día | Isaac guarda el secreto con `guardar-secreto` y aplica la lista nueva de Gemini como root | 2026-12-03 |
 | Reglas de fusión de clientes | pendiente de firma | — | `revision-duplicados-arranque.xlsx` (fuera del repo) | Firma de Isaac | 2026-11-23 |
-| Mapeo del plan de cuentas | en revisión | PR en borrador | `docs/mapeo-plan-de-cuentas.md`, `mapeo/plan-de-cuentas.csv` (195 cuentas, 90 a QBO; copia de Sage del 2026-07-23) | consulta a Fable, Astra y Gemini (`docs/consultas/2026-12-03-plan-de-cuentas.md`); luego `qbo/crear_cuentas.py` en el VPS | 2026-12-03 |
+| Mapeo del plan de cuentas | en revisión | PR en borrador | `docs/mapeo-plan-de-cuentas.md`, `scripts/generar_mapeo_cuentas.py` (195 cuentas, 90 a QBO; copia de Sage del 2026-07-23) | consulta a Fable, Astra y Gemini (`docs/consultas/2026-12-03-plan-de-cuentas.md`); luego `qbo/crear_cuentas.py` en el VPS | 2026-12-03 |
 | Saldos iniciales al 31 dic | pendiente | — | — | — | 2026-11-23 |
 | Factura de prueba con HKA | pendiente | — | — | Antes del 18 dic | 2026-11-23 |

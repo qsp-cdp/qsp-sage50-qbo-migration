@@ -7,15 +7,15 @@ otras respuestas (`docs/operations/consulta-previa.md`).
 
 ## Qué se decide
 
-Si el mapeo de `mapeo/plan-de-cuentas.csv` es correcto para cargarlo en la empresa de pruebas
+Si el mapeo de `scripts/generar_mapeo_cuentas.py` es correcto para cargarlo en la empresa de pruebas
 Advanced con `qbo/crear_cuentas.py`, y qué hay que cambiar antes de usarlo en la empresa real.
 Ya decidido por Isaac (no se reabre): crear solo las cuentas en uso (90 de 195).
 
 ## Material (rama `claude/project-thread-1qt4b7`, PR #8)
 
 - `docs/mapeo-plan-de-cuentas.md`: criterios, cambios de tipo y puntos abiertos.
-- `mapeo/plan-de-cuentas.csv`: 195 cuentas de Sage, tipo y subtipo QBO, acción y nota.
-- `scripts/generar_mapeo_cuentas.py`: genera el CSV y valida nombres y números.
+- `scripts/generar_mapeo_cuentas.py`: el mapeo de las 195 cuentas (diccionario `M`: tipo y
+  subtipo QBO, nombre y nota) y las 90 en uso (`EN_USO`). El CSV que genera no va al repo.
 - `qbo/crear_cuentas.py`: cargador (modo `plan` solo lee; `aplicar` escribe en el sandbox).
 
 Datos: copia de Sage del 2026-07-23 (Supabase del CDP, solo lectura). 85 cuentas nuevas y 5 de
