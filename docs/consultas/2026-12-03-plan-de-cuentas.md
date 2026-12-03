@@ -51,4 +51,37 @@ datos personales.
 
 ## Respuestas
 
-(Se añaden aquí juntas cuando estén las tres, con modelo, fecha y modo de permisos.)
+Recogidas el 2026-12-03 desde T3 Code, cada consultor sin ver las otras respuestas. Las tres
+dicen **«cargar con cambios»**. Fable leyó los archivos en la copia de lectura (4cfc46a); a Astra
+y Gemini se les pegó el mismo material en el mensaje, sin herramientas (decisión de Isaac del
+3 dic, porque en modo Supervised pedían aprobar cada comando de lectura). Texto completo en el
+VPS, `/tmp/consulta-plan-cuentas/`; aquí va el resumen fiel.
+
+| Consultor | Modelo y modo | Hora (UTC) | Veredicto |
+|---|---|---|---|
+| Fable 5.2 | Claude Fable 5.2 High, «Claude Revisor RO» (solo Read/Glob/Grep), Supervised | 21:22–21:27 | cargar con cambios |
+| Astra 6.2 | GPT-6.2-Astra High, Codex, Supervised, sin herramientas | 22:05–22:07 | cargar con cambios |
+| Gemini Carbon | Gemini 4 Carbon High, Antigravity, Supervised, sin herramientas | 22:11–22:19 | cargar con cambios |
+
+**Coinciden los tres**: CxC de personas fuera de la A/R (subtipo según quién debe y plazo);
+CxP bien repartidas, 23300 a revisar con el contador; ITBMS: QBO de EE. UU. no tiene crédito
+fiscal en compras, hace falta una cuenta para el ITBMS de compras y probar en sandbox la tasa
+personalizada y si su cuenta admite asientos; una sola cuenta de costo, la de QBO renombrada a
+50000, no «Compras»; documentos abiertos sin ITBMS contra contrapartida de migración y Opening
+Balance Equity en 0,00; Utilidades Retenidas sin duplicar el resultado de 2026; el cargador
+debe bloquear ante conflictos o cuentas de sistema ausentes o ambiguas, detenerse si no activa
+los números y verificar cada cuenta al final; recalcular la selección con el corte; quitar del
+código los nombres de personas.
+
+**Solo uno**: Fable: respaldo antes de escribir, renombrar 23110, 23400 y 62500, no activar
+multimoneda, depreciación y multas como *Other Expense* a confirmar. Astra: probar una venta de
+100 al 7 % en el mayor y en el centro de impuestos; separar la porción corriente de préstamos.
+Gemini: la actualización de *Account* sin `sparse` (enviar el objeto completo); cuentas puente
+50003 y 99999 al balance; Fondos por Depositar como cuenta de sistema; activar inventario antes
+de cargar; incluir cuentas anuales sin movimiento (66060, aduanas, 40500) si se usarán en 2027.
+
+**Aplicado** (commit siguiente a 4cfc46a): todo lo coincidente que toca el sandbox, más el
+respaldo, los renombres, la actualización completa, las cuentas puente y Fondos por Depositar.
+**Pendiente para la empresa real**: diseño del ITBMS y de los saldos iniciales ensayado en
+sandbox, puntos del contador y selección recalculada al corte (`docs/mapeo-plan-de-cuentas.md`).
+**Para Isaac**: si se añaden ya 66060, 50016, 50025 y 40500 aunque no tengan movimiento.

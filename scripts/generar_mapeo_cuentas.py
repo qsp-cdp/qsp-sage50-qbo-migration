@@ -42,9 +42,9 @@ M = {
     "11050": (OCA, "LoansToOthers", None, ""),
     "11060": (OCA, "LoansToStockholders", None, ""),
     "11065": (OCA, "LoansToOthers", None, ""),
-    "11100": (OCA, "LoansToOthers", "CxC Ivan Cardenas", ""),
+    "11100": (OCA, "LoansToOthers", "CxC Préstamo a Tercero 11100", "Nombre neutro en el repo (sin datos personales); confirmar con el contador origen y plazo."),
     "11101": (OCA, "OtherCurrentAssets", "Fianzas por Cobrar (Colateral)", ""),
-    "11105": (OCA, "LoansToOthers", "CxC Jorime", ""),
+    "11105": (OCA, "LoansToOthers", None, ""),
     "11200": (OCA, "PrepaidExpenses", "Interés pagado por adelantado", ""),
     "11400": (OCA, "LoansToOthers", None, ""),
     "11500": (OCA, "AllowanceForBadDebts", "Reserva para Cuentas Malas", "Saldo sin movimiento desde 2019: confirmar con el contador."),
@@ -88,7 +88,7 @@ M = {
     "20015": (OCL, "LoanPayable", None, ""),
     "20016": (OCL, "OtherCurrentLiabilities", "Depósito sin Identificar", ""),
     "20020": (OCL, "LoanPayable", None, ""),
-    "20030": (OCL, "LoanPayable", "Cuentas por Pagar - Gloria", ""),
+    "20030": (OCL, "LoanPayable", None, ""),
     "20035": (OCL, "LoanPayable", None, ""),
     "20036": (LTL, "NotesPayable", "Préstamo Hyundai Getz", ""),
     "20040": (OCL, "LoanPayable", None, ""),
@@ -97,14 +97,14 @@ M = {
     "20102": (LTL, "NotesPayable", "Préstamo Prado Plateada", ""),
     "23000": (OCL, "PayrollTaxPayable", None, ""),
     "23100": (OCL, "OtherCurrentLiabilities", "ITBMS por Pagar (saldo de Sage)", "QBO crea su propia cuenta de impuesto al configurar el ITBMS 7% y no deja asentar en ella: el saldo de Sage al corte va aquí y se liquida en enero (decisión 4)."),
-    "23110": (OCL, "OtherCurrentLiabilities", "Cuentas por pagar - Municipio", "En Sage es CxP; no es proveedor."),
+    "23110": (OCL, "OtherCurrentLiabilities", "Impuestos Municipales por Pagar", "En Sage es CxP; no es proveedor. Renombrada por la consulta del 3 dic."),
     "23111": (OCL, "PayrollTaxPayable", "Seguro Social por Pagar", "En Sage es CxP. Hay asientos con fecha futura (hasta 30 dic 2026)."),
     "23112": (OCL, "PayrollTaxPayable", "Seguro Educativo por Pagar", "En Sage es CxP."),
     "23113": (OCL, "PayrollTaxPayable", "ISR Retenido por Pagar", "En Sage es CxP."),
     "23114": (OCL, "PayrollTaxPayable", "Riesgo Profesional por Pagar", "En Sage es CxP."),
     "23200": (OCL, "OtherCurrentLiabilities", "Salarios por Pagar", ""),
     "23300": (OCL, "OtherCurrentLiabilities", "Deprec. Acum. por pagar", "Nombre raro para un pasivo y saldo sin movimiento desde 2019: confirmar con el contador si se reclasifica antes del corte."),
-    "23400": (OCL, "OtherCurrentLiabilities", "Faltante y Sobrante", ""),
+    "23400": (OCL, "OtherCurrentLiabilities", "Faltante y Sobrante (pasivo)", "Distinguir de 62500 (consulta del 3 dic)."),
     "24700": (OCL, "OtherCurrentLiabilities", None, ""),
     "39002": (EQ, "CommonStock", "Capital Social Autorizado", ""),
     "39003": (EQ, "PaidInCapitalOrSurplus", None, ""),
@@ -133,10 +133,10 @@ M = {
     "41200": (INC, "SalesOfProductIncome", "Ventas Amazon", ""),
     "45400": (OINC, "InterestEarned", None, ""),
     "49000": (INC, "DiscountsRefundsGiven", None, ""),
-    "50000": (COGS, "SuppliesMaterialsCogs", "Compras", "Con inventario en QBO el costo de lo vendido lo asienta cada artículo; definir si es esta cuenta o la 'Cost of Goods Sold' de QBO (decisión 3)."),
+    "50000": (COGS, "SuppliesMaterialsCogs", "Costo de Ventas", "Cuenta de sistema: la Cost of Goods Sold de QBO renombrada; única cuenta de costo de los artículos (consulta del 3 dic: los tres consultores)."),
     "50001": (COGS, "OtherCostsOfServiceCos", None, ""),
     "50002": (COGS, "ShippingFreightDeliveryCos", "Costo de Envío Mensajería", ""),
-    "50003": (COGS, "SuppliesMaterialsCogs", "Puente Compras Internacionales", "Cuenta puente: su saldo debería quedar en cero al corte."),
+    "50003": (OCA, "OtherCurrentAssets", "Puente Compras Internacionales", "Cuenta puente: va al balance para que un saldo pendiente no se cierre contra utilidades (consulta del 3 dic)."),
     "50005": (COGS, "ShippingFreightDeliveryCos", "Costo de Envío", ""),
     "50005.1": (COGS, "ShippingFreightDeliveryCos", None, "Número con punto: comprobar en sandbox que QBO lo acepta (máx. 7 caracteres)."),
     "50006": (COGS, "ShippingFreightDeliveryCos", "Costo Envíos al Interior", ""),
@@ -167,7 +167,7 @@ M = {
     "62011": (EXP, "BankCharges", None, ""),
     "62012": (EXP, "BankCharges", None, ""),
     "62015": (OEXP, "PenaltiesSettlements", "Multas", ""),
-    "62500": (EXP, "OtherBusinessExpenses", "Faltante / Sobrante", ""),
+    "62500": (EXP, "OtherBusinessExpenses", "Faltante / Sobrante (gasto)", "Distinguir de 23400 (consulta del 3 dic)."),
     "63000": (EXP, "CharitableContributions", None, ""),
     "63450": (EXP, "CommissionsAndFees", None, ""),
     "63500": (EXP, "CommissionsAndFees", "Comisiones", ""),
@@ -220,16 +220,23 @@ M = {
     "77510": (EXP, "ShippingFreightDelivery", "Transporte y Mensajería", ""),
     "89000": (OEXP, "OtherMiscellaneousExpense", None, ""),
     "90000": (OEXP, "OtherMiscellaneousExpense", "Ganancia / Pérdida en Venta de Activos", ""),
-    "99999": (EXP, "OtherBusinessExpenses", "Cuenta Puente", "Cuenta puente; saldo en cero."),
-    "IVANC": (OCL, "LoanPayable", "Cuentas por Pagar - IVANC", "Nombre repetido con 20000; sin movimiento."),
+    "99999": (OCA, "OtherCurrentAssets", "Cuenta Puente", "Cuenta puente: va al balance (consulta del 3 dic); saldo en cero."),
+    "IVANC": (OCL, "LoanPayable", "Cuentas por Pagar (sin uso)", "Nombre repetido con 20000; sin movimiento."),
 }
 
 # Cuentas que ya trae QBO: se renombran, no se crean.
-SISTEMA = {"11000", "12000", "20000", "39004", "39005"}
+SISTEMA = {"10200", "11000", "12000", "20000", "39004", "39005", "50000"}
 
-# Las 90 cuentas en uso (decisión de Isaac del 2026-12-02), según la copia de Sage del
-# 2026-07-23. qbo/crear_cuentas.py carga desde aquí, porque el CSV no va al repo
-# (.gitignore excluye *.csv). main() comprueba que coincide con la actividad.
+# Cuentas que no existen en Sage y se añaden en QBO (consulta del 2026-12-03).
+NUEVAS = {
+    "10200": (OCA, "UndepositedFunds", "Fondos por Depositar", "Cuenta de sistema de QBO (Undeposited Funds), renombrada y numerada."),
+    "13100": (OCA, "OtherCurrentAssets", "ITBMS en Compras (crédito fiscal)", "La edición de EE. UU. no calcula ITBMS en compras: se registra como línea aparte en cada factura de proveedor y se cruza al liquidar."),
+}
+
+# Las 90 cuentas de Sage en uso (decisión de Isaac del 2026-12-02), según la copia de Sage
+# del 2026-07-23. Al corte se recalcula con la extracción fresca. qbo/crear_cuentas.py carga
+# desde aquí (más NUEVAS), porque el CSV no va al repo (.gitignore excluye *.csv).
+# main() comprueba que coincide con la actividad.
 EN_USO = frozenset("""
 10000 10100 10300 10400 10450 10455 11000 11100 11101 11500 12000 15000 15100 15110 15120
 15200 15202 17000 17100 17200 19000 20000 20005 23100 23110 23111 23112 23113 23114 23200
@@ -243,8 +250,8 @@ EN_USO = frozenset("""
 def cuentas_en_uso():
     """Filas a cargar en QBO, sin datos de Sage: número, nombre, tipo, subtipo y acción."""
     filas = []
-    for cid in sorted(EN_USO):
-        qt, qs, qn, _ = M[cid]
+    for cid in sorted(EN_USO | set(NUEVAS)):
+        qt, qs, qn, _ = M.get(cid) or NUEVAS[cid]
         if qn is None:
             raise ValueError(f"{cid}: falta el nombre QBO explícito en M")
         filas.append({"qbo_numero": cid, "qbo_nombre": qn, "qbo_account_type": qt,

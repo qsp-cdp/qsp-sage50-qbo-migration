@@ -122,8 +122,9 @@ cambia con el uso, por eso se guarda siempre el último.
 
 ## Cargar el plan de cuentas en el sandbox
 
-`crear_cuentas.py` toma el mapeo de `scripts/generar_mapeo_cuentas.py` y crea en la empresa Advanced las 90 cuentas
-en uso (decisión de Isaac del 2 dic 2026): 85 nuevas y 5 de sistema que solo se renombran. Usa los
+`crear_cuentas.py` toma el mapeo de `scripts/generar_mapeo_cuentas.py` y crea en la empresa Advanced 92 cuentas:
+85 nuevas y 7 de sistema que solo se renombran. Antes hay que tener activo el seguimiento de
+inventario en QBO (crea «Inventory Asset» y «Cost of Goods Sold»). Usa los
 tokens de `qbo_sandbox.py`, así que corre como usuario `codex`, desde la raíz del repo:
 
 ```bash
@@ -131,6 +132,8 @@ python3 qbo/crear_cuentas.py plan
 python3 qbo/crear_cuentas.py aplicar
 ```
 
-`plan` solo lee y dice qué haría (y qué choca con cuentas que ya trae el sandbox). `aplicar`
-activa los números de cuenta, crea y renombra. Es repetible: lo ya hecho se salta. Probado contra
+`plan` solo lee y dice qué haría; si hay bloqueos (cuenta de sistema ausente o ambigua, choque
+de número o nombre) termina con código 1 y `aplicar` no escribe nada. `aplicar` guarda un
+respaldo en `~/.qsp-qbo/respaldos/`, activa los números de cuenta (o se detiene), crea, renombra
+y verifica cada cuenta. Es repetible: un segundo `plan` debe decir «ya está: 92». Probado contra
 un servidor falso local, no contra Intuit.

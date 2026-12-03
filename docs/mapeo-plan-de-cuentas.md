@@ -1,6 +1,7 @@
 # Mapeo del plan de cuentas: Sage 50 → QuickBooks Online
 
-Versión 1 — 2026-12-02. Propuesta para revisión de Isaac y del contador. Nada se
+Versión 2 — 2026-12-03, con los cambios de la consulta a Fable 5.2, Astra 6.2 y Gemini Carbon
+([consulta](consultas/2026-12-03-plan-de-cuentas.md)). Propuesta para revisión de Isaac y del contador. Nada se
 ha creado todavía en QuickBooks (ni sandbox ni empresa real).
 
 El mapeo vive en `scripts/generar_mapeo_cuentas.py`: el diccionario `M` (tipo, subtipo,
@@ -26,10 +27,13 @@ que se usan:
 
 - Cuentas de balance: se crean si tienen saldo o movimiento en los últimos 12 meses.
 - Cuentas de resultados: se crean si tuvieron movimiento en los últimos 12 meses.
-- Cinco cuentas ya existen en QBO y solo se renombran: Cuentas por Cobrar,
-  Inventario, Cuentas por Pagar, Opening Balance Equity y Utilidades Retenidas.
+- Las cuentas que QBO ya trae se renombran y numeran, no se duplican.
 
-Resultado: **85 cuentas nuevas + 5 de sistema = 90 en QBO; 105 no se crean.** Si
+Resultado de la regla: 90 de Sage en uso; 105 no se crean. Tras la consulta del 3 dic se
+añaden dos cuentas que no existen en Sage (10200 Fondos por Depositar, de sistema, y 13100 ITBMS
+en Compras) y la 50000 pasa a ser la cuenta de costo de QBO renombrada. **Total en QBO: 92
+cuentas, 85 nuevas y 7 de sistema renombradas** (Fondos por Depositar, Cuentas por Cobrar,
+Inventario, Cuentas por Pagar, Costo de Ventas, Opening Balance Equity y Utilidades Retenidas). Si
 una cuenta «no crear» tiene saldo en la balanza del 31 dic, pasa a «crear».
 Cualquier cuenta que falte se puede añadir después en QBO en un minuto.
 
@@ -71,8 +75,49 @@ Se conservan los números de Sage (QBO permite hasta 7 caracteres; hay que activ
    Complementario tienen saldo sin movimiento desde 2019 (o lo parecen). Conviene
    decidir si se ajustan en Sage antes del corte o pasan tal cual.
 
+## Cambios tras la consulta del 3 dic (los tres consultores: «cargar con cambios»)
+
+- **Una sola cuenta de costo**: 50000 es la «Cost of Goods Sold» de QBO renombrada a «Costo de
+  Ventas» (no «Compras», que invita a llevar compras directo al costo). Es la cuenta de costo de
+  todos los artículos. Hay que activar el inventario en QBO antes de cargar.
+- **ITBMS en compras**: QBO de EE. UU. solo calcula impuesto en ventas. Nueva 13100 «ITBMS en
+  Compras (crédito fiscal)»: se registra como línea aparte en cada factura de proveedor y se cruza
+  al liquidar. La 23100 queda solo para el saldo de Sage al corte, que se paga en enero.
+- **Cuentas puente al balance**: 50003 y 99999 pasan a otro activo corriente, para que un saldo
+  pendiente no se cierre contra utilidades.
+- **Fondos por Depositar** (10200): la cuenta de QBO para cobros aún no depositados, numerada.
+- **Nombres**: 23110 «Impuestos Municipales por Pagar»; 23400 y 62500 llevan «(pasivo)» y
+  «(gasto)». Los nombres de personas salen del código: la 11100 se llama «CxC Préstamo a
+  Tercero 11100» y el nombre real se pone a mano en QBO si hace falta.
+- **Cargador**: no escribe nada si hay bloqueos (cuenta de sistema ausente o ambigua, choque de
+  número o nombre, también con cuentas inactivas); se detiene si no puede activar los números;
+  guarda un respaldo antes de escribir; renombra con actualización completa; y al final compara
+  cada cuenta por número, nombre, tipo, subtipo y estado.
+
+## Reglas para los saldos iniciales (de la consulta; se ensayan en el sandbox)
+
+1. Opening Balance Equity debe quedar en **0,00** al terminar: es la prueba de cuadre.
+2. Facturas abiertas de clientes y proveedores: una línea por el saldo pendiente, sin ITBMS,
+   con fecha y vencimiento originales, contra una contrapartida de migración que no toque
+   ingresos, gastos, impuesto ni existencias. Su ITBMS ya está en el saldo de la 23100.
+3. Inventario: cantidades y costo por artículo al 31 dic 2026; su suma debe cuadrar con la 12000
+   (QBO usa solo FIFO). El asiento de apertura excluye 11000, 12000 y 20000.
+4. Asiento de apertura solo con cuentas de balance; Utilidades Retenidas = 39005 + resultado de
+   2026, una sola vez. Año fiscal desde enero y cierre de libros al 31 dic 2026.
+5. Conciliar la antigüedad de Sage contra todas las cuentas tipo CxC y CxP, no solo 11000 y 20000.
+6. La selección de cuentas se recalcula con la extracción del corte (no con la copia de julio).
+7. No activar la nómina de QBO (es de EE. UU.) ni la multimoneda (no se puede desactivar).
+
 ## Lo que falta comprobar en el sandbox
 
 - Que QBO acepta todos los `AccountSubType` del CSV y el número `50005.1`.
-- Crear las 90 cuentas por API en el sandbox y comparar la lista resultante.
-- Que la cuenta de impuesto del ITBMS rechaza asientos (punto 4).
+- Crear las 92 cuentas por API en el sandbox (`qbo/crear_cuentas.py`).
+- ITBMS: una venta de prueba de 100 al 7 % con tasa personalizada; ver los 7 en el mayor y en el
+  centro de impuestos; probar si la cuenta del impuesto admite asientos.
+- Un artículo con cantidad inicial, una venta y el cargo a 50000.
+
+## Para el contador (de la consulta)
+
+23300 «Deprec. Acum. por pagar» se reclasifica en Sage antes del corte; plazo de 11100 y 11101;
+depreciación y multas como *Other Expense* o gasto; ventas exentas o clientes que retienen
+ITBMS; préstamos de socios a largo plazo como `ShareholderNotesPayable` si entran al corte.
