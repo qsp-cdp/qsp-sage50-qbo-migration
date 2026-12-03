@@ -22,7 +22,27 @@ modo `--pegar`, para conectar desde el VPS, que no tiene navegador.
 real (creada el 2 dic 2026). Hay otra, «IES Sandbox Company US 2dc6» (Enterprise Suite), que no se
 usa. `QBO_REALM_ID` hace que `conectar` rechace cualquier empresa que no sea la Advanced.
 
-## En el VPS (lo normal): un comando por línea
+## En el VPS con la consola web (comandos cortos)
+
+La consola web del VPS estropea los pegados largos (pierde letras o deja pegado el Shift) y no
+deja copiar texto hacia fuera. Por eso el client ID y la empresa Advanced vienen ya en el script
+y el secreto lo pide el propio script sin mostrarlo. Como usuario `codex`, en una consola nueva:
+
+```bash
+cd /srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration
+git pull
+python3 qbo/qbo_sandbox.py conectar --codigo
+```
+
+El script pide el Client Secret y luego «Código:». Se autoriza con el enlace que da Claude en el
+chat (eligiendo la empresa Advanced) y se pega solo el valor entre `code=` y `&state` de la
+dirección final. Sin la dirección completa no hay `state` que comprobar; en este modo no hay
+servidor escuchando, así que no hace falta. Comprobación: `python3 qbo/qbo_sandbox.py empresa`.
+
+Ojo: el chat del proyecto oculta los números de 16 dígitos seguidos; por eso el realm ID no se
+teclea.
+
+## En el VPS con SSH (un comando por línea)
 
 Como usuario `codex`, desde la copia de escritura ya actualizada a `main`
 (`/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`):

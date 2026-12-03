@@ -7,6 +7,9 @@ Solo biblioteca estándar de Python 3.9+ (no hay nada que instalar).
 
 Uso:
     python qbo_sandbox.py conectar   # paso 1 y 2: autoriza en el navegador y guarda los tokens
+    python qbo_sandbox.py conectar --codigo
+                                     # para consolas que no copian ni pegan líneas largas: se
+                                     # autoriza con el enlace que da Claude y solo se pega el code
     python qbo_sandbox.py conectar --pegar
                                      # igual, para un servidor sin navegador (el VPS): se autoriza
                                      # en el navegador de la PC y se pega aquí la dirección final
@@ -16,11 +19,13 @@ Uso:
     python qbo_sandbox.py estado     # muestra vigencias, nunca los tokens
 
 Variables de entorno:
-    QBO_CLIENT_ID       obligatorio. Client ID de la app (pestaña Keys, Development).
-    QBO_CLIENT_SECRET   obligatorio. Client Secret de la misma pestaña. NUNCA va en archivos.
+    QBO_CLIENT_ID       opcional. Por defecto, el de Test App (espacio «QSS - Sandbox»).
+    QBO_CLIENT_SECRET   Client Secret de Test App. Si no está definida, el script lo pide sin
+                        mostrarlo. NUNCA va en archivos.
     QBO_REDIRECT_URI    opcional. Por defecto http://localhost:8000/callback.
                         Debe estar registrada tal cual en la app (Redirect URIs).
-    QBO_REALM_ID        opcional. Si se define, 'conectar' rechaza cualquier otra empresa de pruebas.
+    QBO_REALM_ID        opcional. Por defecto, la empresa de pruebas Advanced. 'conectar' rechaza
+                        cualquier otra.
     QBO_TOKEN_FILE      opcional. Por defecto ~/.qsp-qbo/tokens_sandbox.json (fuera del repo).
 
 Reglas de seguridad:
@@ -38,6 +43,7 @@ Exit codes: 0 = OK · 1 = error de la API u OAuth · 2 = error de uso o de entor
 
 import argparse
 import base64
+import getpass
 import hmac
 import json
 import os
@@ -59,6 +65,11 @@ USERINFO_URL = "https://sandbox-accounts.platform.intuit.com/v1/openid_connect/u
 # Contabilidad para la migración; openid/profile/email solo para el ejemplo de usuario.
 # El alcance de pagos (com.intuit.quickbooks.payment) no se pide: la migración no cobra.
 SCOPES = "com.intuit.quickbooks.accounting openid profile email"
+
+# Datos públicos del sandbox (no son secretos). Van aquí para no teclearlos en la consola:
+# la consola web del VPS estropea los pegados largos y el chat oculta números de 16 dígitos.
+SANDBOX_CLIENT_ID = "ABcFQH3dTPpVnQbxmSXIPPmndw8x7jBwqaNLd235dDEk9lK1GN"  # Test App
+SANDBOX_REALM_ID = "93414588" "08616337"  # Advanced Sandbox Company US b028
 
 DEFAULT_REDIRECT = "http://localhost:8000/callback"
 DEFAULT_TOKEN_FILE = Path.home() / ".qsp-qbo" / "tokens_sandbox.json"
@@ -84,20 +95,21 @@ class ErrorQBO(Exception):
 # Configuración
 # ---------------------------------------------------------------------------
 def leer_config():
-    client_id = os.environ.get("QBO_CLIENT_ID", "").strip()
+    client_id = os.environ.get("QBO_CLIENT_ID", "").strip() or SANDBOX_CLIENT_ID
     client_secret = os.environ.get("QBO_CLIENT_SECRET", "").strip()
-    faltan = [n for n, v in (("QBO_CLIENT_ID", client_id), ("QBO_CLIENT_SECRET", client_secret)) if not v]
-    if faltan:
+    if not client_secret and sys.stdin.isatty():
+        client_secret = getpass.getpass("Pega el Client Secret de Test App (no se verá) y pulsa Enter: ").strip()
+    if not client_secret:
         raise ErrorQBO(
-            "Faltan variables de entorno: " + ", ".join(faltan)
-            + ". Defínelas en esta sesión de consola (ver LEEME.md); no las escribas en archivos.",
+            "Falta el Client Secret. Defínelo en QBO_CLIENT_SECRET o ejecuta el comando en una consola"
+            " interactiva para que lo pida; no lo escribas en archivos.",
             exit_code=2,
         )
     return {
         "client_id": client_id,
         "client_secret": client_secret,
         "redirect_uri": os.environ.get("QBO_REDIRECT_URI", DEFAULT_REDIRECT).strip(),
-        "realm_esperado": os.environ.get("QBO_REALM_ID", "").strip(),
+        "realm_esperado": os.environ.get("QBO_REALM_ID", "").strip() or SANDBOX_REALM_ID,
         "token_file": Path(os.environ.get("QBO_TOKEN_FILE", str(DEFAULT_TOKEN_FILE))),
     }
 
@@ -255,12 +267,36 @@ def leer_respuesta_pegada(texto, redirect_uri, state):
     return q["code"], q["realmId"]
 
 
-def conectar(cfg, pegar=False):
+def leer_codigo(texto, cfg):
+    """Acepta solo el code, o la dirección de vuelta completa. Devuelve (code, realm_id).
+
+    Sin la dirección no hay state que comprobar: el state protege al servidor local que escucha
+    en localhost, y en este modo no hay servidor ni nadie más que pueda inyectar un code.
+    """
+    texto = texto.strip().strip("'\"")
+    if "code=" in texto:
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(texto).query or texto).items()}
+        if "error" in q:
+            raise ErrorQBO("Intuit devolvió: " + q["error"])
+        code, realm = q.get("code", ""), q.get("realmId", cfg["realm_esperado"])
+    else:
+        code, realm = texto, cfg["realm_esperado"]
+    if not code or len(code) < 20 or not all(c.isalnum() or c in "-_." for c in code):
+        raise ErrorQBO("Eso no parece un código de Intuit. Copia el valor que va entre 'code=' y '&state'.", 2)
+    return code, realm
+
+
+def conectar(cfg, pegar=False, codigo=False):
     state = secrets.token_urlsafe(24)
     url = url_autorizacion(cfg, state)
-    print("Abre esta dirección, inicia sesión en Intuit y elige la empresa de PRUEBAS:\n")
-    print("  " + url + "\n")
-    if pegar:
+    if not codigo:
+        print("Abre esta dirección, inicia sesión en Intuit y elige la empresa de PRUEBAS:\n")
+        print("  " + url + "\n")
+    if codigo:
+        print("Autoriza con el enlace que te dio Claude, eligiendo la empresa Advanced.")
+        print("Luego copia solo el código: lo que va entre 'code=' y '&state' en la barra del navegador.\n")
+        code, realm_id = leer_codigo(input("Código: "), cfg)
+    elif pegar:
         print("Al terminar, el navegador irá a " + cfg["redirect_uri"] + " y dirá que no puede")
         print("abrir la página. Es normal. Copia la dirección completa de la barra y pégala aquí.\n")
         texto = input("Dirección: ")
@@ -355,14 +391,17 @@ def estado(cfg):
 def main():
     p = argparse.ArgumentParser(description="Conexión OAuth 2.0 con el sandbox de QuickBooks Online")
     p.add_argument("accion", choices=["conectar", "empresa", "usuario", "renovar", "estado"])
-    p.add_argument("--pegar", action="store_true",
-                   help="con 'conectar': no abrir navegador ni puerto; pegar la dirección de vuelta")
+    modo = p.add_mutually_exclusive_group()
+    modo.add_argument("--pegar", action="store_true",
+                      help="con 'conectar': no abrir navegador ni puerto; pegar la dirección de vuelta")
+    modo.add_argument("--codigo", action="store_true",
+                      help="con 'conectar': pegar solo el code (autorizando con un enlace externo)")
     args = p.parse_args()
     accion = args.accion
     try:
         cfg = leer_config()
         if accion == "conectar":
-            conectar(cfg, pegar=args.pegar)
+            conectar(cfg, pegar=args.pegar, codigo=args.codigo)
         elif accion == "empresa":
             empresa(cfg)
         elif accion == "usuario":
