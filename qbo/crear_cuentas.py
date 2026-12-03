@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+crear_cuentas.py · Carga el plan de cuentas del mapeo en la empresa de PRUEBAS de QuickBooks
+
+Toma las cuentas de scripts/generar_mapeo_cuentas.py (las de Sage en uso, decisión de Isaac del
+2 dic 2026, más las nuevas de la consulta del 3 dic; el CSV del mapeo no va al repo) y:
+  - crea las cuentas con acción «crear» (número, nombre, tipo y subtipo de QBO);
+  - renombra y numera las cuentas de sistema que QBO ya trae (acción «usar la de QBO»).
+
+Uso (como usuario codex, desde la raíz del repo):
+    python3 qbo/crear_cuentas.py plan       # solo lee el sandbox y dice qué haría
+    python3 qbo/crear_cuentas.py aplicar    # crea y renombra en el sandbox
+
+Reglas (consulta a Fable 5.2, Astra 6.2 y Gemini Carbon del 3 dic 2026):
+  - Cualquier bloqueo (cuenta de sistema ausente o ambigua, choque de número o nombre) impide
+    'aplicar' antes de la primera escritura.
+  - Si no se pueden activar los números de cuenta, se detiene.
+  - Antes de escribir guarda un respaldo de cuentas y preferencias fuera del repo.
+  - Al final relee y compara cada cuenta por Id, estado, número, nombre, tipo y subtipo; cualquier
+    diferencia da código 1. Un segundo 'plan' debe proponer cero escrituras.
+Solo habla con el sandbox (conexión y tokens de qbo_sandbox.py, URL fija). No toca la empresa real.
+Exit codes: 0 = OK · 1 = bloqueos o errores de la API · 2 = error de uso o de entorno.
+"""
+
+import argparse
+import json
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import qbo_sandbox as qs  # noqa: E402
+
+RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ / "scripts"))
+import generar_mapeo_cuentas as gm  # noqa: E402
+
+MINOR = "75"
+RESPALDOS = Path.home() / ".qsp-qbo" / "respaldos"
+
+# Cómo reconocer cada cuenta de sistema de QBO: subtipo y, si el subtipo no basta, nombre de fábrica.
+SISTEMA = {
+    "10200": ("UndepositedFunds", None),
+    "11000": ("AccountsReceivable", None),
+    "12000": ("Inventory", None),
+    "20000": ("AccountsPayable", None),
+    "39004": ("OpeningBalanceEquity", None),
+    "39005": ("RetainedEarnings", None),
+    "50000": ("SuppliesMaterialsCogs", "Cost of Goods Sold"),
+}
+AYUDA_SISTEMA = {
+    "Inventory": "activa el seguimiento de inventario en QBO (Configuración > Productos y servicios) y repite",
+    "SuppliesMaterialsCogs": "activa el seguimiento de inventario en QBO para que cree «Cost of Goods Sold» y repite",
+}
+
+
+def leer_mapeo():
+    usar = gm.cuentas_en_uso()
+    sistema = {f["qbo_numero"] for f in usar if f["accion"] != "crear"}
+    if sistema != set(SISTEMA):
+        raise qs.ErrorQBO(f"Las cuentas de sistema del mapeo no coinciden con el cargador: {sorted(sistema)}", 2)
+    return usar
+
+
+def _url(realm, ruta, **params):
+    params["minorversion"] = MINOR
+    return f"{qs.API_BASE}/v3/company/{realm}/{ruta}?" + urllib.parse.urlencode(params)
+
+
+def api_post(cfg, url, cuerpo):
+    """POST JSON con Bearer. Si la API responde 401, renueva una vez y reintenta."""
+    tokens = qs.tokens_vigentes(cfg)
+    datos = json.dumps(cuerpo).encode("utf-8")
+    for intento in (1, 2):
+        req = urllib.request.Request(url, data=datos, method="POST", headers={
+            "Authorization": "Bearer " + tokens["access_token"],
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        })
+        try:
+            return qs._http(req, "Escritura en el sandbox")
+        except qs.ErrorQBO as e:
+            if getattr(e, "status", None) == 401 and intento == 1:
+                tokens = qs.renovar(cfg, tokens)
+                continue
+            raise
+
+
+def cuentas_actuales(cfg, realm):
+    cuentas, inicio = [], 1
+    while True:
+        q = f"select * from Account where Active in (true, false) startposition {inicio} maxresults 1000"
+        lote = qs.api_get(cfg, _url(realm, "query", query=q)).get("QueryResponse", {}).get("Account", [])
+        cuentas += lote
+        if len(lote) < 1000:
+            return cuentas
+        inicio += 1000
+
+
+def coincide(c, f):
+    return (c.get("Active", True) and c.get("AcctNum") == f["qbo_numero"] and c["Name"] == f["qbo_nombre"]
+            and c.get("AccountType") == f["qbo_account_type"]
+            and c.get("AccountSubType") == f["qbo_account_subtype"])
+
+
+def planear(mapeo, existentes):
+    """Lista de pasos (accion, fila, cuenta_qbo_o_None, motivo). accion: crear, renombrar, ya está, bloqueo."""
+    pasos = []
+    # 1) Cuentas de sistema: se identifican primero, para que su Id no cuente como choque.
+    for f in mapeo:
+        if f["accion"] != "usar la de QBO":
+            continue
+        subtipo, nombre_fabrica = SISTEMA[f["qbo_numero"]]
+        cand = [c for c in existentes if c.get("AccountSubType") == subtipo and c.get("Active", True)]
+        hechas = [c for c in cand if coincide(c, f)]
+        if not hechas and nombre_fabrica:
+            cand = [c for c in cand if c["Name"] == nombre_fabrica]
+        if hechas:
+            pasos.append(("ya está", f, hechas[0], "renombrada antes"))
+        elif len(cand) == 1:
+            pasos.append(("renombrar", f, cand[0], f"renombrar «{cand[0]['Name']}» (Id {cand[0]['Id']})"))
+        elif not cand:
+            pasos.append(("bloqueo", f, None, f"no hay cuenta de sistema {subtipo}: "
+                          + AYUDA_SISTEMA.get(subtipo, "revisar la configuración de QBO")))
+        else:
+            ids = ", ".join(c["Id"] for c in cand)
+            pasos.append(("bloqueo", f, None, f"hay {len(cand)} cuentas {subtipo} (Id {ids}); elegir a mano"))
+    # 2) Choques de número o nombre con cuentas que no son la propia (también inactivas).
+    propias = {p[1]["qbo_numero"]: p[2]["Id"] for p in pasos if p[2] is not None}
+    for f in mapeo:
+        num, nombre = f["qbo_numero"], f["qbo_nombre"]
+        if f["accion"] == "crear":
+            hecha = [c for c in existentes if coincide(c, f)]
+            if hecha:
+                pasos.append(("ya está", f, hecha[0], "creada antes"))
+                propias[num] = hecha[0]["Id"]
+                continue
+        mia = propias.get(num)
+        choques = [c for c in existentes if c["Id"] != mia
+                   and (c.get("AcctNum") == num or c["Name"].casefold() == nombre.casefold())]
+        for c in choques:
+            que = "número" if c.get("AcctNum") == num else "nombre"
+            estado = "" if c.get("Active", True) else ", inactiva"
+            pasos.append(("bloqueo", f, c, f"el {que} ya lo usa «{c['Name']}» (Id {c['Id']}{estado})"))
+        if f["accion"] == "crear" and not choques:
+            pasos.append(("crear", f, None, ""))
+    return pasos
+
+
+def respaldar(cfg, realm, existentes):
+    RESPALDOS.mkdir(parents=True, exist_ok=True)
+    prefs = qs.api_get(cfg, _url(realm, "preferences"))
+    ruta = RESPALDOS / f"antes-de-crear-cuentas-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    ruta.write_text(json.dumps({"realm_id": realm, "cuentas": existentes, "preferencias": prefs},
+                               ensure_ascii=False, indent=1), encoding="utf-8")
+    return ruta
+
+
+def activar_numeros(cfg, realm):
+    prefs = qs.api_get(cfg, _url(realm, "preferences"))["Preferences"]
+    if prefs.get("AccountingInfoPrefs", {}).get("UseAccountNumbers"):
+        return "ya estaban activos"
+    api_post(cfg, _url(realm, "preferences"), {
+        "SyncToken": prefs["SyncToken"], "sparse": True,
+        "AccountingInfoPrefs": {"UseAccountNumbers": True},
+    })
+    despues = qs.api_get(cfg, _url(realm, "preferences"))["Preferences"]
+    if not despues.get("AccountingInfoPrefs", {}).get("UseAccountNumbers"):
+        raise qs.ErrorQBO("QBO no activó los números de cuenta. Actívalos a mano (Configuración > "
+                          "Avanzado > Plan de cuentas) y repite.")
+    return "activados"
+
+
+def aplicar_paso(cfg, realm, accion, f, cuenta):
+    if accion == "renombrar":
+        # Actualización completa sobre la cuenta leída: no se depende de sparse en Account.
+        cuerpo = {k: v for k, v in cuenta.items() if k not in ("MetaData", "CurrentBalance",
+                                                                 "CurrentBalanceWithSubAccounts",
+                                                                 "FullyQualifiedName", "domain")}
+        cuerpo.update(Name=f["qbo_nombre"], AcctNum=f["qbo_numero"])
+    else:
+        cuerpo = {"Name": f["qbo_nombre"], "AcctNum": f["qbo_numero"],
+                  "AccountType": f["qbo_account_type"], "AccountSubType": f["qbo_account_subtype"]}
+    return api_post(cfg, _url(realm, "account"), cuerpo)["Account"]
+
+
+def verificar(cfg, realm, mapeo):
+    actuales = cuentas_actuales(cfg, realm)
+    malas = [f for f in mapeo if not any(coincide(c, f) for c in actuales)]
+    for f in malas:
+        print(f"  FALTA o difiere {f['qbo_numero']} {f['qbo_nombre']}")
+    print(f"Cuentas del mapeo correctas en el sandbox: {len(mapeo) - len(malas)} de {len(mapeo)}")
+    return not malas
+
+
+def main():
+    p = argparse.ArgumentParser(description="Carga el plan de cuentas del mapeo en el sandbox de QBO")
+    p.add_argument("modo", choices=["plan", "aplicar"])
+    args = p.parse_args()
+    try:
+        mapeo = leer_mapeo()
+        cfg = qs.leer_config()
+        realm = qs.cargar_tokens(cfg["token_file"])["realm_id"]
+        if realm != qs.SANDBOX_REALM_ID:
+            raise qs.ErrorQBO("Los tokens no son de la empresa de pruebas Advanced. No se hace nada.", 2)
+        existentes = cuentas_actuales(cfg, realm)
+        pasos = planear(mapeo, existentes)
+    except (qs.ErrorQBO, ValueError) as e:
+        print("ERROR: " + str(e), file=sys.stderr)
+        return getattr(e, "exit_code", 2)
+
+    conteo = {}
+    for accion, *_ in pasos:
+        conteo[accion] = conteo.get(accion, 0) + 1
+    print(f"Sandbox Advanced · {len(mapeo)} cuentas · "
+          + ", ".join(f"{k}: {v}" for k, v in sorted(conteo.items())))
+    for accion, f, _, motivo in pasos:
+        if accion in ("renombrar", "bloqueo"):
+            print(f"  {accion:10} {f['qbo_numero']:8} {f['qbo_nombre']} · {motivo}")
+    bloqueos = conteo.get("bloqueo", 0)
+
+    if args.modo == "plan":
+        print("Modo plan: no se escribió nada." + (" Hay bloqueos: 'aplicar' no escribirá." if bloqueos else ""))
+        return 1 if bloqueos else 0
+    if bloqueos:
+        print("No se escribe nada: resuelve los bloqueos y repite.")
+        return 1
+
+    try:
+        print(f"Respaldo: {respaldar(cfg, realm, existentes)}")
+        print("Números de cuenta: " + activar_numeros(cfg, realm))
+    except qs.ErrorQBO as e:
+        print(f"ERROR: {e}. No se crearon cuentas.", file=sys.stderr)
+        return 1
+    errores = 0
+    for accion, f, c, _ in pasos:
+        if accion not in ("crear", "renombrar"):
+            continue
+        try:
+            aplicar_paso(cfg, realm, accion, f, c)
+        except qs.ErrorQBO as e:
+            errores += 1
+            print(f"  ERROR {f['qbo_numero']} {f['qbo_nombre']}: {e}")
+    ok = verificar(cfg, realm, mapeo)
+    print(f"Errores de la API: {errores}")
+    return 0 if ok and not errores else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
