@@ -119,3 +119,18 @@ cambia con el uso, por eso se guarda siempre el último.
 
 - **Pagos**: la migración no cobra tarjetas; no se pide `com.intuit.quickbooks.payment`.
 - **Alcances `phone` y `address`**: no hacen falta.
+
+## Cargar el plan de cuentas en el sandbox
+
+`crear_cuentas.py` lee `mapeo/plan-de-cuentas.csv` y crea en la empresa Advanced las 90 cuentas
+en uso (decisión de Isaac del 2 dic 2026): 85 nuevas y 5 de sistema que solo se renombran. Usa los
+tokens de `qbo_sandbox.py`, así que corre como usuario `codex`, desde la raíz del repo:
+
+```bash
+python3 qbo/crear_cuentas.py plan
+python3 qbo/crear_cuentas.py aplicar
+```
+
+`plan` solo lee y dice qué haría (y qué choca con cuentas que ya trae el sandbox). `aplicar`
+activa los números de cuenta, crea y renombra. Es repetible: lo ya hecho se salta. Probado contra
+un servidor falso local, no contra Intuit.
