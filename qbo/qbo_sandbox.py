@@ -17,11 +17,17 @@ Uso:
     python qbo_sandbox.py usuario    # paso 3: datos del usuario que autorizó (OpenID)
     python qbo_sandbox.py renovar    # paso 4: fuerza la renovación del access token
     python qbo_sandbox.py estado     # muestra vigencias, nunca los tokens
+    python qbo_sandbox.py guardar-secreto
+                                     # guarda el Client Secret en ~/.qsp-qbo/client_secret (600)
+                                     # para que los agentes usen el sandbox sin pedirlo
+    python qbo_sandbox.py borrar-secreto
 
 Variables de entorno:
     QBO_CLIENT_ID       opcional. Por defecto, el de Test App (espacio «QSS - Sandbox»).
-    QBO_CLIENT_SECRET   Client Secret de Test App. Si no está definida, el script lo pide sin
-                        mostrarlo. NUNCA va en archivos.
+    QBO_CLIENT_SECRET   Client Secret de Test App. Orden: esta variable, luego el archivo de
+                        'guardar-secreto' y, si no hay ninguno, el script lo pide sin mostrarlo.
+                        Nunca va en el repositorio ni en el historial de la consola.
+    QBO_SECRET_FILE     opcional. Por defecto ~/.qsp-qbo/client_secret (fuera del repo, permisos 600).
     QBO_REDIRECT_URI    opcional. Por defecto http://localhost:8000/callback.
                         Debe estar registrada tal cual en la app (Redirect URIs).
     QBO_REALM_ID        opcional. Por defecto, la empresa de pruebas Advanced. 'conectar' rechaza
@@ -73,6 +79,7 @@ SANDBOX_REALM_ID = "93414588" "08616337"  # Advanced Sandbox Company US b028
 
 DEFAULT_REDIRECT = "http://localhost:8000/callback"
 DEFAULT_TOKEN_FILE = Path.home() / ".qsp-qbo" / "tokens_sandbox.json"
+DEFAULT_SECRET_FILE = Path.home() / ".qsp-qbo" / "client_secret"
 MARGEN_S = 120          # renovar si al access token le quedan menos de 2 minutos
 ESPERA_CALLBACK_S = 300  # tiempo máximo esperando la autorización en el navegador
 
@@ -94,15 +101,59 @@ class ErrorQBO(Exception):
 # ---------------------------------------------------------------------------
 # Configuración
 # ---------------------------------------------------------------------------
+def ruta_secreto():
+    return Path(os.environ.get("QBO_SECRET_FILE", str(DEFAULT_SECRET_FILE)))
+
+
+def leer_secreto_guardado():
+    ruta = ruta_secreto()
+    if not ruta.exists():
+        return ""
+    if os.name == "posix" and ruta.stat().st_mode & 0o077:
+        raise ErrorQBO(f"{ruta} lo pueden leer otros usuarios. Ejecuta: chmod 600 {ruta}", 2)
+    return ruta.read_text(encoding="utf-8").strip()
+
+
+def pedir_secreto():
+    return getpass.getpass("Pega el Client Secret de Test App (no se verá) y pulsa Enter: ").strip()
+
+
+def guardar_secreto():
+    secreto = pedir_secreto()
+    if len(secreto) < 20 or any(c.isspace() for c in secreto):
+        raise ErrorQBO("Eso no parece un Client Secret (muy corto o con espacios). No se guardó nada.", 2)
+    ruta = ruta_secreto()
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(ruta.parent, 0o700)
+    except OSError:
+        pass
+    tmp = ruta.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(secreto + "\n")
+    os.replace(tmp, ruta)
+    print(f"Secreto guardado en {ruta} ({len(secreto)} caracteres, solo lo lee este usuario).")
+
+
+def borrar_secreto():
+    ruta = ruta_secreto()
+    if ruta.exists():
+        ruta.unlink()
+        print(f"Borrado {ruta}.")
+    else:
+        print("No había secreto guardado.")
+
+
 def leer_config():
     client_id = os.environ.get("QBO_CLIENT_ID", "").strip() or SANDBOX_CLIENT_ID
-    client_secret = os.environ.get("QBO_CLIENT_SECRET", "").strip()
+    client_secret = os.environ.get("QBO_CLIENT_SECRET", "").strip() or leer_secreto_guardado()
     if not client_secret and sys.stdin.isatty():
-        client_secret = getpass.getpass("Pega el Client Secret de Test App (no se verá) y pulsa Enter: ").strip()
+        client_secret = pedir_secreto()
     if not client_secret:
         raise ErrorQBO(
-            "Falta el Client Secret. Defínelo en QBO_CLIENT_SECRET o ejecuta el comando en una consola"
-            " interactiva para que lo pida; no lo escribas en archivos.",
+            "Falta el Client Secret. Guárdalo con 'guardar-secreto', defínelo en QBO_CLIENT_SECRET o"
+            " ejecuta el comando en una consola interactiva para que lo pida.",
             exit_code=2,
         )
     return {
@@ -390,7 +441,8 @@ def estado(cfg):
 
 def main():
     p = argparse.ArgumentParser(description="Conexión OAuth 2.0 con el sandbox de QuickBooks Online")
-    p.add_argument("accion", choices=["conectar", "empresa", "usuario", "renovar", "estado"])
+    p.add_argument("accion", choices=["conectar", "empresa", "usuario", "renovar", "estado",
+                                        "guardar-secreto", "borrar-secreto"])
     modo = p.add_mutually_exclusive_group()
     modo.add_argument("--pegar", action="store_true",
                       help="con 'conectar': no abrir navegador ni puerto; pegar la dirección de vuelta")
@@ -399,6 +451,12 @@ def main():
     args = p.parse_args()
     accion = args.accion
     try:
+        if accion == "guardar-secreto":
+            guardar_secreto()
+            return 0
+        if accion == "borrar-secreto":
+            borrar_secreto()
+            return 0
         cfg = leer_config()
         if accion == "conectar":
             conectar(cfg, pegar=args.pegar, codigo=args.codigo)
