@@ -139,3 +139,15 @@ de número o nombre) termina con código 1 y `aplicar` no escribe nada. `aplicar
 respaldo en `~/.qsp-qbo/respaldos/`, activa los números de cuenta (o se detiene), crea, renombra
 y verifica cada cuenta. Es repetible: un segundo `plan` debe decir «ya está: 92». Probado contra
 un servidor falso local, no contra Intuit.
+
+## Probar ITBMS e inventario en el sandbox
+
+`prueba_sandbox.py` comprueba lo que el mapeo dejó pendiente: ITBMS 7 % en una venta de 100, una
+factura de proveedor con 7 de ITBMS en la 13100, si la cuenta de impuesto de QBO admite asientos
+(se espera que no) y que vender un artículo de inventario descuente su costo. Lo que crea lleva
+«PRUEBA-MIG»; repetirlo no duplica. Como `codex`, desde la raíz del repo:
+
+```bash
+python3 qbo/prueba_sandbox.py leer
+python3 qbo/prueba_sandbox.py aplicar
+```
