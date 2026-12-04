@@ -3,7 +3,7 @@
 Estado: **borrador**. No se ejecuta nada hasta que pase la consulta a Fable 5.2, Astra 6.2 y
 Gemini Carbon (`docs/consultas/2026-12-04-limpieza-empresa-real.md`) e Isaac dé su «envíalo»
 sobre la versión final. Ejecutarlo requiere además las claves de producción de Intuit
-para la app `sage-migration` (registro de tareas).
+para la app propia «Test App» del espacio «QSS - Sandbox» (registro de tareas).
 
 ## Situación
 
