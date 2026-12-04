@@ -16,19 +16,20 @@ para la app `sage-migration` (registro de tareas).
   Queda descartada.
 - La API de QuickBooks **no borra** clientes ni cuentas: solo los desactiva
   (`Active = false`). Las transacciones sí se pueden borrar.
-- Hay una segunda empresa con el mismo nombre, sin leer. Si está en blanco, usarla evita
-  toda esta limpieza.
+- La «segunda empresa» que se vio era la pantalla de autorización del conector, que repetía
+  la misma. Isaac cerró sesión y volvió a entrar (3 dic): QuickBooks no le ofrece elegir otra.
+  Hay **una sola empresa destino**, la terminada en 2705, salvo que al conectar con claves de
+  producción aparezca otro realm.
 
 ## Caminos
 
 | Camino | Ventaja | Coste o riesgo |
 |---|---|---|
-| A. Usar la segunda empresa, si está en blanco | Nada que limpiar | Depende de su lectura; confirmar plan, edición y configuración |
+| ~~A. Usar la segunda empresa~~ | Descartado el 3 dic: no existe otra empresa | — |
 | B. Suscripción nueva para una empresa nueva | Empresa sin restos | Pago adicional mientras se cancela la vieja; reconfigurar usuarios, idioma, moneda, impuesto |
 | C. Limpiar esta empresa por partes con nuestra app (este documento) | Sin coste; casi todo reversible | Quedan registros inactivos y cuentas que QBO no deja desactivar |
 
-Recomendación provisional: A si la segunda empresa está en blanco; si no, C, ensayado
-antes en una empresa de pruebas con datos de ejemplo.
+Recomendación: C, ensayado antes en una empresa de pruebas con datos de ejemplo.
 
 ## Procedimiento C
 

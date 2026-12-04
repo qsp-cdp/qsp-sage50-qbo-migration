@@ -114,13 +114,13 @@ Se leyó la configuración de la empresa real (Id. terminado en 2705) sin cambia
 QBO Advanced suscrito; dirección y ubicación del impuesto en Panamá; moneda base balboa
 (PAB) con multidivisa desactivada; año fiscal desde enero, devengo; reglas de precios e
 inventario activados, costo promedio (MAC); idioma español. **Ya tiene 157 cuentas y 983
-clientes**, y ninguna factura, producto ni proveedor. La cuenta de Intuit muestra **dos**
-empresas con el mismo nombre; la segunda aún no se ha leído.
+clientes**, y ninguna factura, producto ni proveedor. Se creyó ver una segunda empresa con el
+mismo nombre; era la pantalla del conector repitiendo la misma.
 
 Consecuencias para el plan (no se toca la empresa real; se sigue ensayando en el sandbox):
 
-1. **Cuál es la empresa destino.** Confirmar con la lectura de la segunda empresa antes de
-   preparar cualquier carga real.
+1. **Cuál es la empresa destino.** Una sola, la terminada en 2705 (la «segunda» era la
+   pantalla del conector repitiendo la misma).
 2. **Las 92 cuentas no se cargan en blanco.** Hay que conciliarlas con las 157 existentes:
    cuáles ya están (por número, nombre y tipo), cuáles sobran y cuáles faltan.
    `qbo/crear_cuentas.py plan` ya se detiene ante choques de número o nombre; para la real
@@ -140,7 +140,7 @@ fallido; se puede empezar de cero. Limpiar la empresa real es irreversible: no s
 consulta a los tres modelos y el «envíalo» de Isaac sobre un procedimiento escrito.
 Caminos a evaluar:
 
-- **Usar la segunda empresa** con el mismo nombre, si al leerla resulta estar en blanco.
+- ~~Usar la segunda empresa~~: descartado; Isaac comprobó que solo hay una (3 dic).
 - **Purgar esta empresa.** Según la ayuda de Intuit (US), la purga (`purgecompany`) solo
   está disponible si la suscripción tiene menos de 60 días; si no, la alternativa que da
   Intuit es una suscripción nueva. Por comprobar si aplica a esta empresa y a la edición

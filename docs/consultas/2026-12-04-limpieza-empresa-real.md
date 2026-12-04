@@ -24,14 +24,14 @@ la empresa real sin el «envíalo» de Isaac.
 
 ## Recomendación del proyecto de Claude
 
-Camino A si la segunda empresa está en blanco. Si no, camino C, ensayado antes en un sandbox
+Camino C (el A quedó descartado: hay una sola empresa), ensayado antes en un sandbox
 con datos de ejemplo: renombrar a un nombre neutro y desactivar clientes y cuentas, conservar
 las cuentas de sistema para que el cargador las renombre, y no borrar nada salvo
 transacciones, que irían aparte con su propio «envíalo».
 
 ## Preguntas
 
-1. ¿A, B o C? ¿Hay un riesgo de dejar registros inactivos en la empresa que justifique pagar
+1. ¿B o C? ¿Hay un riesgo de dejar registros inactivos en la empresa que justifique pagar
    una suscripción nueva (B)?
 2. ¿Renombrar a `zz-viejo-<Id>` antes de desactivar es necesario y suficiente para evitar
    choques de nombre con lo que se cargará? ¿Y quitar el número de cuenta?
