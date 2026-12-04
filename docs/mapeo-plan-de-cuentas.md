@@ -101,7 +101,7 @@ Se conservan los números de Sage (QBO permite hasta 7 caracteres; hay que activ
    con fecha y vencimiento originales, contra una contrapartida de migración que no toque
    ingresos, gastos, impuesto ni existencias. Su ITBMS ya está en el saldo de la 23100.
 3. Inventario: cantidades y costo por artículo al 31 dic 2026; su suma debe cuadrar con la 12000
-   (QBO usa solo FIFO). El asiento de apertura excluye 11000, 12000 y 20000.
+   (la empresa real usa costo promedio, MAC; el sandbox debe configurarse igual). El asiento de apertura excluye 11000, 12000 y 20000.
 4. Asiento de apertura solo con cuentas de balance; Utilidades Retenidas = 39005 + resultado de
    2026, una sola vez. Año fiscal desde enero y cierre de libros al 31 dic 2026.
 5. Conciliar la antigüedad de Sage contra todas las cuentas tipo CxC y CxP, no solo 11000 y 20000.
