@@ -108,6 +108,36 @@ Se conservan los números de Sage (QBO permite hasta 7 caracteres; hay que activ
 6. La selección de cuentas se recalcula con la extracción del corte (no con la copia de julio).
 7. No activar la nómina de QBO (es de EE. UU.) ni la multimoneda (no se puede desactivar).
 
+## La empresa real no está en blanco (lectura del 3 dic, solo mirando)
+
+Se leyó la configuración de la empresa real (Id. terminado en 2705) sin cambiar nada:
+QBO Advanced suscrito; dirección y ubicación del impuesto en Panamá; moneda base balboa
+(PAB) con multidivisa desactivada; año fiscal desde enero, devengo; reglas de precios e
+inventario activados, costo promedio (MAC); idioma español. **Ya tiene 157 cuentas y 983
+clientes**, y ninguna factura, producto ni proveedor. La cuenta de Intuit muestra **dos**
+empresas con el mismo nombre; la segunda aún no se ha leído.
+
+Consecuencias para el plan (no se toca la empresa real; se sigue ensayando en el sandbox):
+
+1. **Cuál es la empresa destino.** Confirmar con la lectura de la segunda empresa antes de
+   preparar cualquier carga real.
+2. **Las 92 cuentas no se cargan en blanco.** Hay que conciliarlas con las 157 existentes:
+   cuáles ya están (por número, nombre y tipo), cuáles sobran y cuáles faltan.
+   `qbo/crear_cuentas.py plan` ya se detiene ante choques de número o nombre; para la real
+   hará falta un inventario de esas 157 cuentas y una tabla de equivalencias.
+3. **Los 983 clientes.** Saber quién los cargó y de dónde antes de decidir si se conservan,
+   se emparejan con los de Sage o se reemplazan; afecta a la fusión de clientes.
+4. **Moneda.** La real está en PAB y el sandbox es US en USD. PAB y USD van a la par, pero
+   los informes, plantillas y el ensayo deben contar con la diferencia; ver si el sandbox
+   puede ponerse en PAB.
+5. **ITBMS.** Con la ubicación del impuesto en Panamá, el impuesto de ventas puede
+   configurarse distinto del sandbox US (el supuesto de que la cuenta de impuesto no admite
+   asientos y el tratamiento de 13100 se revisan en la real).
+6. **Inventario.** Costo promedio, igual que debe configurarse el sandbox.
+
+Los puntos 2, 3 y 5 son decisivos: pasan por la consulta de los tres modelos antes de
+cualquier carga en la real.
+
 ## Lo que falta comprobar en el sandbox
 
 - Que QBO acepta todos los `AccountSubType` del CSV y el número `50005.1`.
