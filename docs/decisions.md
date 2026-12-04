@@ -73,3 +73,9 @@ Decisión: en los pasos decisivos o complicados se pide consultoría a los tres 
 Amplía la consulta previa del 2026-12-01 (que era solo con Astra y Gemini Carbon).
 Quién decidió: Isaac, en el chat del proyecto («Para avanzar sin dudas»).
 Primera aplicación: `docs/consultas/2026-12-03-plan-de-cuentas.md`.
+
+## 2026-12-04 · Cuentas sin movimiento fuera del plan
+
+Isaac decidió dejar fuera 66060 (Tasa Única), 50016 y 50025 (aduana) y 40500 (devoluciones),
+que no tenían movimiento en los últimos 12 meses. Se crean a mano si hicieran falta.
+
