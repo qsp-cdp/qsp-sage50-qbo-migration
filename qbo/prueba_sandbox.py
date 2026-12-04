@@ -6,7 +6,8 @@ prueba_sandbox.py · Prueba del plan de cuentas en la empresa de PRUEBAS de Quic
 Comprueba en el sandbox lo que el mapeo dejó como «por comprobar» (docs/mapeo-plan-de-cuentas.md):
   1. ITBMS 7 % en ventas: una factura de 100 debe llevar 7 de impuesto.
   2. ITBMS en compras: una factura de proveedor de 100 + 7 a la 13100 debe sumar 107.
-  3. Si la cuenta de impuesto que crea QBO admite asientos (se espera que no).
+  3. Si la cuenta de impuesto que crea QBO para el ITBMS admite asientos (informativa: el 4 dic la de
+     Arizona del sandbox sí los admitió).
   4. Inventario: un artículo con 10 unidades a costo 5; al vender 1, Inventario baja 5 (el costo
      va a 50000 Costo de Ventas).
 
@@ -53,10 +54,10 @@ def cuentas_por_numero(cfg, realm):
 
 
 def cuenta_impuesto_qbo(cfg, realm):
-    for c in cc.cuentas_actuales(cfg, realm):
-        if c.get("AccountSubType") in ("SalesTaxPayable", "GlobalTaxPayable") and c.get("Active", True):
-            return c
-    return None
+    """La cuenta de impuesto que QBO creó para la agencia del ITBMS; si no hay, la primera que exista."""
+    imp = [c for c in cc.cuentas_actuales(cfg, realm)
+           if c.get("AccountSubType") in ("SalesTaxPayable", "GlobalTaxPayable") and c.get("Active", True)]
+    return next((c for c in imp if AGENCIA in c["Name"]), imp[0] if imp else None)
 
 
 def leer(cfg, realm):
@@ -83,8 +84,10 @@ def codigo_itbms(cfg, realm):
     tc = uno(cfg, realm, "TaxCode", "Name", CODIGO_ITBMS)
     if tc:
         return tc["Id"], "ya existía"
-    agencia = uno(cfg, realm, "TaxAgency", "DisplayName", AGENCIA) or crear(cfg, realm, "TaxAgency",
-                                                                            {"DisplayName": AGENCIA})
+    # TaxAgency no admite filtrar por DisplayName en la consulta (error 4001): se filtra aquí.
+    agencias = consulta(cfg, realm, "select * from TaxAgency maxresults 100").get("TaxAgency", [])
+    agencia = next((a for a in agencias if a.get("DisplayName") == AGENCIA), None) or crear(
+        cfg, realm, "TaxAgency", {"DisplayName": AGENCIA})
     r = cc.api_post(cfg, cc._url(realm, "taxservice/taxcode"), {
         "TaxCode": CODIGO_ITBMS,
         "TaxRateDetails": [{"TaxRateName": "ITBMS 7", "RateValue": "7", "TaxAgencyId": agencia["Id"],
@@ -140,9 +143,10 @@ def prueba_asiento_impuesto(cfg, realm, ctas):
                 "PostingType": t, "AccountRef": {"value": a}}}
             for t, a in (("Debit", imp["Id"]), ("Credit", ctas["99999"]["Id"]))]})
     except qs.ErrorQBO as e:
-        return True, f"«{imp['Name']}» rechaza asientos, como se esperaba ({str(e)[:120]})"
+        return None, f"«{imp['Name']}» rechaza asientos ({str(e)[:120]})"
     cc.api_post(cfg, cc._url(realm, "journalentry", operation="delete"), {"Id": je["Id"], "SyncToken": je["SyncToken"]})
-    return False, f"«{imp['Name']}» SÍ admitió un asiento (se borró): revisar la decisión 4 del mapeo"
+    # Informativa: el 4 dic la cuenta de impuesto de Arizona del sandbox SÍ admitió un asiento.
+    return None, f"«{imp['Name']}» admite asientos (el de prueba se borró)"
 
 
 def prueba_inventario(cfg, realm, ctas):
@@ -183,8 +187,8 @@ def aplicar(cfg, realm):
             ok, detalle = prueba(cfg, realm, ctas)
         except qs.ErrorQBO as e:
             ok, detalle = False, f"error de la API: {e}"
-        malas += not ok
-        print(f"{'OK   ' if ok else 'FALLA'} {nombre}: {detalle}")
+        malas += ok is False
+        print(f"{'INFO ' if ok is None else 'OK   ' if ok else 'FALLA'} {nombre}: {detalle}")
     print(f"Pruebas con resultado distinto del esperado: {malas}")
     return 1 if malas else 0
 

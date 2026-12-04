@@ -160,6 +160,20 @@ cualquier carga en la real.
   centro de impuestos; probar si la cuenta del impuesto admite asientos.
 - Un artículo con cantidad inicial, una venta y el cargo a 50000.
 
+## Resultados en el sandbox (4 dic)
+
+- Plan de cuentas cargado: 92 de 92, 0 errores (números de cuenta activados a mano; 17000,
+  17100 y 17200 como subcuentas de 15000, 15100 y 15200; 71000 con subtipo
+  `OfficeGeneralAdministrativeExpenses`).
+- ITBMS en compras: factura de proveedor de 100 + 7 a la 13100, total 107. Funciona.
+- Inventario: vender 1 unidad de costo 5 bajó Inventario en 5 y dejó 9 en existencia. Funciona.
+- **La cuenta de impuesto de QBO sí admitió un asiento** (la de Arizona del sandbox; el asiento se
+  borró). La decisión 4 suponía lo contrario. No cambia nada por ahora: llevar el saldo de Sage a
+  la 23100 sigue siendo válido y lo separa de lo que QBO calcula. Lo que se abre es si conviene
+  llevarlo directo a la cuenta de ITBMS de QBO para liquidarlo desde el centro de impuestos; se
+  decide con el contador y la consulta, y se repite la prueba con la cuenta del ITBMS.
+- ITBMS en ventas: pendiente de repetir (fallo del script al buscar la agencia, ya corregido).
+
 ## Para el contador (de la consulta)
 
 23300 «Deprec. Acum. por pagar» se reclasifica en Sage antes del corte; plazo de 11100 y 11101;
