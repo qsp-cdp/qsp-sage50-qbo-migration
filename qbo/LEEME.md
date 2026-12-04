@@ -124,7 +124,9 @@ cambia con el uso, por eso se guarda siempre el último.
 
 `crear_cuentas.py` toma el mapeo de `scripts/generar_mapeo_cuentas.py` y crea en la empresa Advanced 92 cuentas:
 85 nuevas y 7 de sistema que solo se renombran. Antes hay que tener activo el seguimiento de
-inventario en QBO (crea «Inventory Asset» y «Cost of Goods Sold»). Usa los
+inventario en QBO (crea «Inventory Asset» y «Cost of Goods Sold») y los números de cuenta:
+el sandbox ignoró el cambio por API (4 dic), así que se activan a mano en Account and
+settings > Advanced > Chart of accounts > Enable account numbers. Usa los
 tokens de `qbo_sandbox.py`, así que corre como usuario `codex`, desde la raíz del repo:
 
 ```bash
