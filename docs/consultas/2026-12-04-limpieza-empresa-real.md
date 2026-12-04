@@ -1,0 +1,52 @@
+# Consulta: limpiar la empresa real antes de la carga
+
+Fecha: 2026-12-04. Consultores: Fable 5.2, Astra 6.2 y Gemini Carbon (regla de Isaac del
+3 dic). Cada uno responde por separado, sin ver las otras respuestas
+(`docs/operations/consulta-previa.md`).
+
+## Qué se decide
+
+Cómo dejar la empresa real de QuickBooks Online Advanced lista para cargar desde cero el
+plan de cuentas (92 cuentas) y los clientes de Sage 50. La empresa tiene restos de un intento
+de migración fallido: 157 cuentas y 983 clientes, sin facturas, productos ni proveedores.
+Isaac decidió (3 dic) que no hay nada que conservar. La suscripción tiene más de 60 días,
+así que la purga total de Intuit no está disponible.
+
+Ya decidido (no se reabre): empezar de cero; Sage siempre solo lectura; nada se ejecuta en
+la empresa real sin el «envíalo» de Isaac.
+
+## Material
+
+- `docs/limpieza-empresa-real.md`: caminos A, B y C y el procedimiento C paso a paso.
+- `qbo/crear_cuentas.py`: el cargador de cuentas, cuyas protecciones (empresa autorizada,
+  respaldo, `plan` antes de `aplicar`, verificación) copiaría el script de limpieza.
+- `docs/mapeo-plan-de-cuentas.md`, sección «La empresa real no está en blanco».
+
+## Recomendación del proyecto de Claude
+
+Camino A si la segunda empresa está en blanco. Si no, camino C, ensayado antes en un sandbox
+con datos de ejemplo: renombrar a un nombre neutro y desactivar clientes y cuentas, conservar
+las cuentas de sistema para que el cargador las renombre, y no borrar nada salvo
+transacciones, que irían aparte con su propio «envíalo».
+
+## Preguntas
+
+1. ¿A, B o C? ¿Hay un riesgo de dejar registros inactivos en la empresa que justifique pagar
+   una suscripción nueva (B)?
+2. ¿Renombrar a `zz-viejo-<Id>` antes de desactivar es necesario y suficiente para evitar
+   choques de nombre con lo que se cargará? ¿Y quitar el número de cuenta?
+3. ¿Qué cuentas o registros creados por QBO (impuesto de ventas, funciones activas) no se
+   dejan desactivar, y cómo tratarlos para que no choquen con el mapeo?
+4. ¿Falta algo en el inventario del paso 1 (otras entidades o configuraciones que un intento
+   de migración pudo dejar: impuesto de Panamá, campos personalizados, reglas de precios,
+   listas de precios, reglas bancarias)?
+5. ¿El orden (inventario, transacciones, clientes, cuentas, verificación) es correcto? ¿Qué
+   condición debe detener el proceso?
+6. ¿Qué comprobar en el ensayo en el sandbox antes de pedir el «envíalo»?
+
+Responder con un veredicto («adelante», «adelante con cambios» o «no») y los cambios
+concretos.
+
+## Respuestas
+
+Pendientes.
