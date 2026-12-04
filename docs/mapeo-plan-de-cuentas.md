@@ -135,6 +135,20 @@ Consecuencias para el plan (no se toca la empresa real; se sigue ensayando en el
    asientos y el tratamiento de 13100 se revisan en la real).
 6. **Inventario.** Costo promedio, igual que debe configurarse el sandbox.
 
+**Aclaración de Isaac (3 dic):** esas cuentas y clientes son de un intento de migración
+fallido; se puede empezar de cero. Limpiar la empresa real es irreversible: no se hace sin
+consulta a los tres modelos y el «envíalo» de Isaac sobre un procedimiento escrito.
+Caminos a evaluar:
+
+- **Usar la segunda empresa** con el mismo nombre, si al leerla resulta estar en blanco.
+- **Purgar esta empresa.** Según la ayuda de Intuit (US), la purga (`purgecompany`) solo
+  está disponible si la suscripción tiene menos de 60 días; si no, la alternativa que da
+  Intuit es una suscripción nueva. Por comprobar si aplica a esta empresa y a la edición
+  Advanced: https://quickbooks.intuit.com/learn-support/en-us/help-article/intuit-subscriptions/delete-data-start-quickbooks-online/L0cpXkDlh_US_en_US
+- **Limpiar a mano** lo que se pueda: clientes y cuentas sin movimientos se pueden
+  inactivar o borrar, pero las cuentas inactivas siguen ocupando número y nombre (el
+  cargador las trata como choque), y las de sistema no se borran.
+
 Los puntos 2, 3 y 5 son decisivos: pasan por la consulta de los tres modelos antes de
 cualquier carga en la real.
 
