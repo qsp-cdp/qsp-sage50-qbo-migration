@@ -74,8 +74,8 @@ Amplía la consulta previa del 2026-12-01 (que era solo con Astra y Gemini Carbo
 Quién decidió: Isaac, en el chat del proyecto («Para avanzar sin dudas»).
 Primera aplicación: `docs/consultas/2026-12-03-plan-de-cuentas.md`.
 
-## 2026-12-04 · Cuentas sin movimiento fuera del plan
-
-Isaac decidió dejar fuera 66060 (Tasa Única), 50016 y 50025 (aduana) y 40500 (devoluciones),
-que no tenían movimiento en los últimos 12 meses. Se crean a mano si hicieran falta.
+## 2026-12-04 Dejar fuera del plan cuatro cuentas sin movimiento
+Decisión: no se crean 66060 (Tasa Única), 50016 y 50025 (aduana) ni 40500 (devoluciones), que no
+tuvieron movimiento en 12 meses; si hicieran falta, se crean a mano.
+Quién decidió: Isaac, en el chat del proyecto («Podemos dejar fuera las 4 cuentas»).
 
