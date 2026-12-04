@@ -100,7 +100,16 @@ def cuentas_actuales(cfg, realm):
         inicio += 1000
 
 
-def coincide(c, f):
+def ids_por_numero(cuentas):
+    return {c["AcctNum"]: c["Id"] for c in cuentas if c.get("Active", True) and c.get("AcctNum")}
+
+
+def coincide(c, f, ids=None):
+    """La cuenta c de QBO es la fila f del mapeo. Si f tiene padre, se exige que cuelgue de él."""
+    if f.get("qbo_padre"):
+        padre = (c.get("ParentRef") or {}).get("value")
+        if not padre or (ids is not None and padre != ids.get(f["qbo_padre"])):
+            return False
     return (c.get("Active", True) and c.get("AcctNum") == f["qbo_numero"] and c["Name"] == f["qbo_nombre"]
             and c.get("AccountType") == f["qbo_account_type"]
             and c.get("AccountSubType") == f["qbo_account_subtype"])
@@ -133,7 +142,7 @@ def planear(mapeo, existentes):
     for f in mapeo:
         num, nombre = f["qbo_numero"], f["qbo_nombre"]
         if f["accion"] == "crear":
-            hecha = [c for c in existentes if coincide(c, f)]
+            hecha = [c for c in existentes if coincide(c, f, ids_por_numero(existentes))]
             if hecha:
                 pasos.append(("ya está", f, hecha[0], "creada antes"))
                 propias[num] = hecha[0]["Id"]
@@ -174,7 +183,7 @@ def activar_numeros(cfg, realm):
     return "activados"
 
 
-def aplicar_paso(cfg, realm, accion, f, cuenta):
+def aplicar_paso(cfg, realm, accion, f, cuenta, ids):
     if accion == "renombrar":
         # Actualización completa sobre la cuenta leída: no se depende de sparse en Account.
         cuerpo = {k: v for k, v in cuenta.items() if k not in ("MetaData", "CurrentBalance",
@@ -184,12 +193,17 @@ def aplicar_paso(cfg, realm, accion, f, cuenta):
     else:
         cuerpo = {"Name": f["qbo_nombre"], "AcctNum": f["qbo_numero"],
                   "AccountType": f["qbo_account_type"], "AccountSubType": f["qbo_account_subtype"]}
+        if f.get("qbo_padre"):
+            if f["qbo_padre"] not in ids:
+                raise qs.ErrorQBO(f"falta la cuenta padre {f['qbo_padre']}; no se crea")
+            cuerpo["ParentRef"] = {"value": ids[f["qbo_padre"]]}
     return api_post(cfg, _url(realm, "account"), cuerpo)["Account"]
 
 
 def verificar(cfg, realm, mapeo):
     actuales = cuentas_actuales(cfg, realm)
-    malas = [f for f in mapeo if not any(coincide(c, f) for c in actuales)]
+    ids = ids_por_numero(actuales)
+    malas = [f for f in mapeo if not any(coincide(c, f, ids) for c in actuales)]
     for f in malas:
         print(f"  FALTA o difiere {f['qbo_numero']} {f['qbo_nombre']}")
     print(f"Cuentas del mapeo correctas en el sandbox: {len(mapeo) - len(malas)} de {len(mapeo)}")
@@ -236,11 +250,13 @@ def main():
         print(f"ERROR: {e}. No se crearon cuentas.", file=sys.stderr)
         return 1
     errores = 0
+    ids = ids_por_numero(existentes)
     for accion, f, c, _ in pasos:
         if accion not in ("crear", "renombrar"):
             continue
         try:
-            aplicar_paso(cfg, realm, accion, f, c)
+            hecha = aplicar_paso(cfg, realm, accion, f, c, ids)
+            ids[hecha.get("AcctNum") or f["qbo_numero"]] = hecha["Id"]
         except qs.ErrorQBO as e:
             errores += 1
             print(f"  ERROR {f['qbo_numero']} {f['qbo_nombre']}: {e}")
