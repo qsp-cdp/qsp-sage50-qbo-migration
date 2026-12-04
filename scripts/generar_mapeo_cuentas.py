@@ -196,7 +196,8 @@ M = {
     "70100": (EXP, "Auto", "Mantenimiento de Automóvil", ""),
     "70105": (EXP, "Auto", None, ""),
     "70500": (EXP, "Entertainment", None, ""),
-    "71000": (EXP, "OfficeExpenses", "Materiales de Oficina", ""),
+    "71000": (EXP, "OfficeGeneralAdministrativeExpenses", "Materiales de Oficina",
+              "OfficeExpenses no es válido en la edición US (sandbox, 4 dic)."),
     "71100": (EXP, "AdvertisingPromotional", "Publicidad Facebook", ""),
     "71101": (EXP, "AdvertisingPromotional", "Sitio de Internet", ""),
     "71102": (EXP, "AdvertisingPromotional", "Publicidad Google", ""),
@@ -237,6 +238,10 @@ NUEVAS = {
 # del 2026-07-23. Al corte se recalcula con la extracción fresca. qbo/crear_cuentas.py carga
 # desde aquí (más NUEVAS), porque el CSV no va al repo (.gitignore excluye *.csv).
 # main() comprueba que coincide con la actividad.
+# QBO exige que las cuentas de depreciación acumulada sean subcuentas de un activo fijo
+# (error 6000 en el sandbox, 4 dic). Cuenta -> cuenta padre.
+PADRES = {"17000": "15000", "17100": "15100", "17200": "15200"}
+
 EN_USO = frozenset("""
 10000 10100 10300 10400 10450 10455 11000 11100 11101 11500 12000 15000 15100 15110 15120
 15200 15202 17000 17100 17200 19000 20000 20005 23100 23110 23111 23112 23113 23114 23200
@@ -255,8 +260,11 @@ def cuentas_en_uso():
         if qn is None:
             raise ValueError(f"{cid}: falta el nombre QBO explícito en M")
         filas.append({"qbo_numero": cid, "qbo_nombre": qn, "qbo_account_type": qt,
-                      "qbo_account_subtype": qs,
+                      "qbo_account_subtype": qs, "qbo_padre": PADRES.get(cid),
                       "accion": "usar la de QBO" if cid in SISTEMA else "crear"})
+    numeros = [f["qbo_numero"] for f in filas]
+    for hija, padre in PADRES.items():
+        assert numeros.index(padre) < numeros.index(hija), (hija, padre)
     return filas
 
 

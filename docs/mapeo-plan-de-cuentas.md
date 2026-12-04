@@ -101,12 +101,56 @@ Se conservan los números de Sage (QBO permite hasta 7 caracteres; hay que activ
    con fecha y vencimiento originales, contra una contrapartida de migración que no toque
    ingresos, gastos, impuesto ni existencias. Su ITBMS ya está en el saldo de la 23100.
 3. Inventario: cantidades y costo por artículo al 31 dic 2026; su suma debe cuadrar con la 12000
-   (QBO usa solo FIFO). El asiento de apertura excluye 11000, 12000 y 20000.
+   (la empresa real usa costo promedio, MAC; el sandbox debe configurarse igual). El asiento de apertura excluye 11000, 12000 y 20000.
 4. Asiento de apertura solo con cuentas de balance; Utilidades Retenidas = 39005 + resultado de
    2026, una sola vez. Año fiscal desde enero y cierre de libros al 31 dic 2026.
 5. Conciliar la antigüedad de Sage contra todas las cuentas tipo CxC y CxP, no solo 11000 y 20000.
 6. La selección de cuentas se recalcula con la extracción del corte (no con la copia de julio).
 7. No activar la nómina de QBO (es de EE. UU.) ni la multimoneda (no se puede desactivar).
+
+## La empresa real no está en blanco (lectura del 3 dic, solo mirando)
+
+Se leyó la configuración de la empresa real (Id. terminado en 2705) sin cambiar nada:
+QBO Advanced suscrito; dirección y ubicación del impuesto en Panamá; moneda base balboa
+(PAB) con multidivisa desactivada; año fiscal desde enero, devengo; reglas de precios e
+inventario activados, costo promedio (MAC); idioma español. **Ya tiene 157 cuentas y 983
+clientes**, y ninguna factura, producto ni proveedor. Se creyó ver una segunda empresa con el
+mismo nombre; era la pantalla del conector repitiendo la misma.
+
+Consecuencias para el plan (no se toca la empresa real; se sigue ensayando en el sandbox):
+
+1. **Cuál es la empresa destino.** Una sola, la terminada en 2705 (la «segunda» era la
+   pantalla del conector repitiendo la misma).
+2. **Las 92 cuentas no se cargan en blanco.** Hay que conciliarlas con las 157 existentes:
+   cuáles ya están (por número, nombre y tipo), cuáles sobran y cuáles faltan.
+   `qbo/crear_cuentas.py plan` ya se detiene ante choques de número o nombre; para la real
+   hará falta un inventario de esas 157 cuentas y una tabla de equivalencias.
+3. **Los 983 clientes.** Saber quién los cargó y de dónde antes de decidir si se conservan,
+   se emparejan con los de Sage o se reemplazan; afecta a la fusión de clientes.
+4. **Moneda.** La real está en PAB y el sandbox es US en USD. PAB y USD van a la par, pero
+   los informes, plantillas y el ensayo deben contar con la diferencia; ver si el sandbox
+   puede ponerse en PAB.
+5. **ITBMS.** Con la ubicación del impuesto en Panamá, el impuesto de ventas puede
+   configurarse distinto del sandbox US (el supuesto de que la cuenta de impuesto no admite
+   asientos y el tratamiento de 13100 se revisan en la real).
+6. **Inventario.** Costo promedio, igual que debe configurarse el sandbox.
+
+**Aclaración de Isaac (3 dic):** esas cuentas y clientes son de un intento de migración
+fallido; se puede empezar de cero. Limpiar la empresa real es irreversible: no se hace sin
+consulta a los tres modelos y el «envíalo» de Isaac sobre un procedimiento escrito.
+Caminos a evaluar:
+
+- ~~Usar la segunda empresa~~: descartado; Isaac comprobó que solo hay una (3 dic).
+- **Purgar esta empresa.** Según la ayuda de Intuit (US), la purga (`purgecompany`) solo
+  está disponible si la suscripción tiene menos de 60 días; si no, la alternativa que da
+  Intuit es una suscripción nueva. Por comprobar si aplica a esta empresa y a la edición
+  Advanced: https://quickbooks.intuit.com/learn-support/en-us/help-article/intuit-subscriptions/delete-data-start-quickbooks-online/L0cpXkDlh_US_en_US
+- **Limpiar a mano** lo que se pueda: clientes y cuentas sin movimientos se pueden
+  inactivar o borrar, pero las cuentas inactivas siguen ocupando número y nombre (el
+  cargador las trata como choque), y las de sistema no se borran.
+
+Los puntos 2, 3 y 5 son decisivos: pasan por la consulta de los tres modelos antes de
+cualquier carga en la real.
 
 ## Lo que falta comprobar en el sandbox
 
