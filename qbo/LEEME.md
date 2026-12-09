@@ -165,3 +165,20 @@ será otro cambio, revisado aparte y con el «envíalo» de Isaac.
 - `conectar` rechaza cualquier empresa que no sea Quick Service Supplies.
 - Orden: `guardar-id`, `guardar-secreto`, autorizar con el enlace que da Claude, `conectar`,
   `empresa`. Para cortar el acceso: `desconectar` (revoca en Intuit y borra los tokens).
+
+## Limpieza de restos (`limpiar_empresa.py`, ensayo en el sandbox)
+
+Procedimiento en `docs/limpieza-empresa-real.md`. Como `codex`, desde la raíz del repo:
+
+```bash
+python3 qbo/limpiar_empresa.py inventario sandbox
+python3 qbo/limpiar_empresa.py sembrar sandbox
+python3 qbo/limpiar_empresa.py plan sandbox --prefijo ensayo-HHMMSS-
+python3 qbo/limpiar_empresa.py aplicar sandbox --tanda 5
+python3 qbo/limpiar_empresa.py aplicar sandbox
+python3 qbo/limpiar_empresa.py reusar sandbox
+python3 qbo/limpiar_empresa.py revertir sandbox
+```
+
+Con la empresa real solo `inventario real` y `plan real` (lectura). Escribir en la real no está
+habilitado en este script.

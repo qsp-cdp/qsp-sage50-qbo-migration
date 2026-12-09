@@ -29,6 +29,10 @@ con datos de ejemplo: renombrar a un nombre neutro y desactivar clientes y cuent
 las cuentas de sistema para que el cargador las renombre, y no borrar nada salvo
 transacciones, que irían aparte con su propio «envíalo».
 
+Nota del 9 dic: la consulta se lanza hoy (Isaac: «Sí, empieza»). Desde el 9 dic el VPS lee la
+empresa real en solo lectura con `qbo/qbo_produccion.py`; el script de limpieza con escrituras
+está por escribir.
+
 ## Preguntas
 
 1. ¿B o C? ¿Hay un riesgo de dejar registros inactivos en la empresa que justifique pagar

@@ -1,0 +1,563 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+limpiar_empresa.py · Deja una empresa de QuickBooks sin los restos del intento de migración fallido
+
+Procedimiento: docs/limpieza-empresa-real.md (consulta a Fable 5.2, Astra 6.2 y Gemini Carbon,
+docs/consultas/2026-12-04-limpieza-empresa-real.md).
+
+Uso (como usuario codex, desde la raíz del repo; comandos cortos a propósito):
+    python3 qbo/limpiar_empresa.py inventario sandbox   # solo lee: cuenta todo y guarda respaldo
+    python3 qbo/limpiar_empresa.py inventario real      # igual, en la empresa real (solo lectura)
+    python3 qbo/limpiar_empresa.py plan sandbox         # solo lee: guarda el plan y dice qué haría
+    python3 qbo/limpiar_empresa.py plan real            # igual, en la real (solo lectura)
+    python3 qbo/limpiar_empresa.py aplicar sandbox      # ejecuta el último plan del sandbox
+    python3 qbo/limpiar_empresa.py aplicar sandbox --tanda 5
+                                                        # solo los primeros 5 clientes y 3 cuentas
+    python3 qbo/limpiar_empresa.py revertir sandbox     # deshace el último diario del sandbox
+    python3 qbo/limpiar_empresa.py verificar sandbox    # cuenta lo que sigue activo
+
+ESCRIBIR EN LA EMPRESA REAL NO ESTÁ HABILITADO en este script: 'aplicar real' y 'revertir real'
+se niegan. Habilitarlo será un cambio aparte, auditado, después del ensayo y del «envíalo» de Isaac.
+
+Reglas (consulta del 9 dic 2026):
+  - Antes de la primera escritura: inventario completo, plan guardado y cero bloqueos. Cualquier
+    transacción, saldo distinto de cero, entidad no consultable o cuenta de sistema ambigua bloquea.
+  - 'aplicar' rehace la lectura y se niega si algo cambió desde el plan (SyncToken, conteos).
+  - Para al PRIMER error de la API; no sigue con el resto. Lo hecho queda en el diario.
+  - Cada escritura se anota antes y después en un diario (JSONL) fuera del repo; 'revertir' lo usa.
+  - Una escritura cada medio segundo como mínimo (límite de Intuit: 500 por minuto y empresa).
+  - Clientes: una sola escritura (nombre visible «zz-viejo-<Id>» y Active=false), subclientes antes
+    que padres. Cuentas: nombre «zz-viejo <Id>», sin número, Active=false, subcuentas antes que padres.
+    Se conservan las cuentas de sistema que usa el cargador (qbo/crear_cuentas.py, SISTEMA).
+Exit codes: 0 = OK · 1 = bloqueos o errores de la API · 2 = error de uso o de entorno.
+"""
+
+import argparse
+import hashlib
+import json
+import sys
+import time
+import urllib.parse
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import qbo_sandbox as qs  # noqa: E402
+
+MINOR = "75"
+CARPETA = Path.home() / ".qsp-qbo" / "limpieza"
+PAUSA_S = 0.5
+PREFIJO_CLIENTE = "zz-viejo-"
+PREFIJO_CUENTA = "zz-viejo "
+
+# Subtipos de las cuentas de sistema que el cargador renombra (qbo/crear_cuentas.py, SISTEMA).
+SUBTIPOS_SISTEMA = {
+    "UndepositedFunds", "AccountsReceivable", "Inventory", "AccountsPayable",
+    "OpeningBalanceEquity", "RetainedEarnings", "SuppliesMaterialsCogs",
+}
+# Listas y configuración: se cuentan y respaldan; solo clientes y cuentas se tocan.
+LISTAS = ["Account", "Customer", "Vendor", "Employee", "Item", "Class", "Department", "Term",
+          "PaymentMethod", "TaxAgency", "TaxRate", "TaxCode", "Budget", "Attachable",
+          "CompanyCurrency"]
+# Transacciones: si aparece una sola, se bloquea (paso 2 del procedimiento, con su propio «envíalo»).
+TRANSACCIONES = ["Invoice", "Payment", "SalesReceipt", "Deposit", "JournalEntry", "Purchase", "Bill",
+                 "BillPayment", "VendorCredit", "CreditMemo", "RefundReceipt", "Estimate",
+                 "PurchaseOrder", "Transfer", "TimeActivity", "CreditCardPayment",
+                 "InventoryAdjustment", "RecurringTransaction"]
+SOLO_LECTURA = ("MetaData", "CurrentBalance", "CurrentBalanceWithSubAccounts", "FullyQualifiedName",
+                "domain", "sparse")
+
+
+# ---------------------------------------------------------------------------
+# Destino: sandbox (lee y escribe) o real (solo lee)
+# ---------------------------------------------------------------------------
+class Destino:
+    def __init__(self, nombre):
+        self.nombre = nombre
+        if nombre == "sandbox":
+            self.cfg = qs.leer_config()
+            self.realm = qs.cargar_tokens(self.cfg["token_file"])["realm_id"]
+            if self.realm != qs.SANDBOX_REALM_ID:
+                raise qs.ErrorQBO("Los tokens no son de la empresa de pruebas Advanced. No se hace nada.", 2)
+            self.base = f"{qs.API_BASE}/v3/company/{self.realm}/"
+        else:
+            import qbo_produccion as qp  # solo GET: ese módulo no tiene funciones de escritura
+            self.qp = qp
+            self.cfg = qp.config()
+            self.realm = qp.REALM_REAL
+
+    def get(self, ruta, **params):
+        params["minorversion"] = MINOR
+        ruta = ruta + "?" + urllib.parse.urlencode(params)
+        if self.nombre == "sandbox":
+            return qs.api_get(self.cfg, self.base + ruta)
+        try:
+            return self.qp.api_get(self.cfg, ruta)
+        except self.qp.ErrorQBO as e:
+            err = qs.ErrorQBO(str(e), getattr(e, "exit_code", 1))
+            err.status = getattr(e, "status", None)
+            raise err
+
+    def post(self, ruta, cuerpo):
+        if self.nombre != "sandbox":
+            raise qs.ErrorQBO("Escribir en la empresa real no está habilitado en este script.", 2)
+        import json as _j
+        import urllib.request
+        url = self.base + ruta + "?" + urllib.parse.urlencode({"minorversion": MINOR})
+        tokens = qs.tokens_vigentes(self.cfg)
+        for intento in (1, 2):
+            req = urllib.request.Request(url, data=_j.dumps(cuerpo).encode("utf-8"), method="POST", headers={
+                "Authorization": "Bearer " + tokens["access_token"],
+                "Accept": "application/json", "Content-Type": "application/json"})
+            try:
+                return qs._http(req, "Escritura en el sandbox")
+            except qs.ErrorQBO as e:
+                if getattr(e, "status", None) == 401 and intento == 1:
+                    tokens = qs.renovar(self.cfg, tokens)
+                    continue
+                raise
+
+    def consultar(self, entidad, donde=""):
+        """Todas las filas de una entidad, paginando. En listas incluye las inactivas."""
+        filas, inicio = [], 1
+        while True:
+            q = f"select * from {entidad} {donde} startposition {inicio} maxresults 1000".replace("  ", " ")
+            lote = self.get("query", query=q).get("QueryResponse", {}).get(entidad, [])
+            filas += lote
+            if len(lote) < 1000:
+                return filas
+            inicio += 1000
+
+
+def carpeta(destino):
+    c = CARPETA / destino
+    c.mkdir(parents=True, exist_ok=True)
+    try:
+        CARPETA.chmod(0o700)
+        c.chmod(0o700)
+    except OSError:
+        pass
+    return c
+
+
+def guardar(ruta, datos):
+    ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
+    try:
+        ruta.chmod(0o600)
+    except OSError:
+        pass
+    return ruta
+
+
+# ---------------------------------------------------------------------------
+# Inventario (solo lectura)
+# ---------------------------------------------------------------------------
+def inventario(d):
+    datos = {"realm_id": d.realm, "fecha": time.strftime("%Y-%m-%d %H:%M:%S"), "listas": {},
+             "transacciones": {}, "no_consultable": {}}
+    for ent in LISTAS:
+        donde = "where Active in (true, false)" if ent in ("Account", "Customer", "Vendor", "Employee",
+                                                           "Item", "Class", "Department", "Term",
+                                                           "PaymentMethod") else ""
+        try:
+            datos["listas"][ent] = d.consultar(ent, donde)
+        except qs.ErrorQBO as e:
+            datos["no_consultable"][ent] = str(e)[:200]
+    for ent in TRANSACCIONES:
+        try:
+            datos["transacciones"][ent] = d.consultar(ent)
+        except qs.ErrorQBO as e:
+            datos["no_consultable"][ent] = str(e)[:200]
+    for clave, ruta, params in (("empresa", f"companyinfo/{d.realm}", {}), ("preferencias", "preferences", {}),
+                                ("balance_comprobacion", "reports/TrialBalance",
+                                 {"start_date": "2000-01-01", "end_date": time.strftime("%Y-%m-%d"),
+                                  "accounting_method": "Accrual"})):
+        try:
+            datos[clave] = d.get(ruta, **params)
+        except qs.ErrorQBO as e:
+            datos["no_consultable"][clave] = str(e)[:200]
+    return datos
+
+
+def total_balance(datos):
+    """Suma de valores absolutos de la columna de importes del balance de comprobación."""
+    rep = datos.get("balance_comprobacion")
+    if not rep:
+        return None
+    total = 0.0
+
+    def recorrer(filas):
+        nonlocal total
+        for f in filas:
+            if f.get("type") == "Data":
+                for col in f.get("ColData", [])[1:]:
+                    try:
+                        total += abs(float(col.get("value") or 0))
+                    except ValueError:
+                        pass
+            if "Rows" in f:
+                recorrer(f["Rows"].get("Row", []))
+    recorrer(rep.get("Rows", {}).get("Row", []))
+    return round(total, 2)
+
+
+def resumen(datos):
+    lin = [f"Empresa {datos['realm_id'][-4:]} · {datos['fecha']}"]
+    for ent, filas in datos["listas"].items():
+        act = sum(1 for f in filas if f.get("Active", True))
+        lin.append(f"  {ent:16} {len(filas):5} ({act} activos)")
+    tx = {k: len(v) for k, v in datos["transacciones"].items() if v}
+    lin.append("  Transacciones: " + (", ".join(f"{k} {v}" for k, v in tx.items()) if tx else "ninguna"))
+    lin.append(f"  Balance de comprobación (suma de valores absolutos): {total_balance(datos)}")
+    if datos["no_consultable"]:
+        lin.append("  NO CONSULTABLE: " + ", ".join(datos["no_consultable"]))
+    return "\n".join(lin)
+
+
+# ---------------------------------------------------------------------------
+# Plan (solo lectura)
+# ---------------------------------------------------------------------------
+def profundidad(r, campo_padre, por_id):
+    n, actual = 0, r
+    while (actual.get(campo_padre) or {}).get("value") and n < 20:
+        actual = por_id.get(actual[campo_padre]["value"], {})
+        n += 1
+    return n
+
+
+def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar"):
+    """prefijo (solo ensayo en el sandbox): limita la limpieza a los registros sembrados, cuyo nombre
+    empieza así; los bloqueos de empresa (transacciones, balance) pasan a avisos porque el sandbox trae
+    datos de ejemplo. revisado: entidades no consultables que Isaac revisó a mano en pantalla."""
+    bloqueos, avisos, pasos, conservadas = [], [], [], []
+    de_empresa = avisos if prefijo else bloqueos
+    for ent, err in datos["no_consultable"].items():
+        if ent in revisado:
+            avisos.append(f"{ent} no consultable por la API; revisado a mano")
+        else:
+            bloqueos.append(f"no se pudo consultar {ent} (revisarlo a mano y repetir con --revisado {ent}): "
+                            f"{err[:120]}")
+    for ent, filas in datos["transacciones"].items():
+        if filas:
+            de_empresa.append(f"hay {len(filas)} {ent}: las transacciones van aparte, con su propio «envíalo»")
+    tb = total_balance(datos)
+    if tb:
+        de_empresa.append(f"el balance de comprobación no está en cero ({tb})")
+
+    def mio(nombre):
+        return not prefijo or nombre.startswith(prefijo)
+
+    clientes = datos["listas"].get("Customer", [])
+    por_id = {c["Id"]: c for c in clientes}
+    for c in sorted(clientes, key=lambda c: -profundidad(c, "ParentRef", por_id)):
+        if not c.get("Active", True) and c["DisplayName"].startswith(PREFIJO_CLIENTE):
+            continue  # ya limpio
+        if not mio(c["DisplayName"]):
+            continue
+        if float(c.get("Balance") or 0) or float(c.get("BalanceWithJobs") or 0):
+            bloqueos.append(f"cliente Id {c['Id']} tiene saldo")
+            continue
+        pasos.append({"tipo": "Customer", "Id": c["Id"], "SyncToken": c["SyncToken"],
+                      "antes": {"DisplayName": c["DisplayName"], "Active": c.get("Active", True)},
+                      "despues": {"DisplayName": f"{PREFIJO_CLIENTE}{c['Id']}", "Active": False}})
+
+    cuentas = datos["listas"].get("Account", [])
+    por_id = {a["Id"]: a for a in cuentas}
+    for sub in sorted(SUBTIPOS_SISTEMA):
+        cand = [a for a in cuentas if a.get("AccountSubType") == sub and a.get("Active", True)]
+        elegidas = [a for a in cand if a["Id"] in conservar_ids]
+        if len(cand) == 1:
+            conservadas.append(cand[0]["Id"])
+        elif len(cand) > 1 and len(elegidas) == 1:
+            conservadas.append(elegidas[0]["Id"])
+        elif len(cand) > 1:
+            conservadas.extend(a["Id"] for a in cand)  # ninguna se toca hasta decidir
+            bloqueos.append(f"hay {len(cand)} cuentas activas {sub} (Id {', '.join(a['Id'] for a in cand)}): "
+                            "decir cuál se conserva con --conservar")
+    for a in sorted(cuentas, key=lambda a: -profundidad(a, "ParentRef", por_id)):
+        if a["Id"] in conservadas or a["Id"] in conservar_ids:
+            continue
+        if not a.get("Active", True) and a["Name"].startswith(PREFIJO_CUENTA):
+            continue
+        if not mio(a["Name"]):
+            continue
+        if float(a.get("CurrentBalance") or 0) or float(a.get("CurrentBalanceWithSubAccounts") or 0):
+            bloqueos.append(f"cuenta Id {a['Id']} tiene saldo")
+            continue
+        pasos.append({"tipo": "Account", "Id": a["Id"], "SyncToken": a["SyncToken"],
+                      "antes": {"Name": a["Name"], "AcctNum": a.get("AcctNum"), "Active": a.get("Active", True)},
+                      "despues": {"Name": f"{PREFIJO_CUENTA}{a['Id']}",
+                                  "AcctNum": "" if sin_numero == "vaciar" else f"Z{a['Id']}", "Active": False}})
+    return {"realm_id": datos["realm_id"], "fecha": time.strftime("%Y-%m-%d %H:%M:%S"), "prefijo": prefijo,
+            "conservadas": conservadas, "bloqueos": bloqueos, "avisos": avisos, "pasos": pasos}
+
+
+def huella(plan):
+    base = json.dumps([(p["tipo"], p["Id"], p["SyncToken"]) for p in plan["pasos"]] + plan["bloqueos"])
+    return hashlib.sha256(base.encode()).hexdigest()[:12]
+
+
+# ---------------------------------------------------------------------------
+# Escribir (solo sandbox)
+# ---------------------------------------------------------------------------
+def leer_uno(d, tipo, id_):
+    return d.get(f"{tipo.lower()}/{id_}")[tipo]
+
+
+def escribir(d, tipo, actual, cambios):
+    if tipo == "Customer":
+        cuerpo = {"Id": actual["Id"], "SyncToken": actual["SyncToken"], "sparse": True, **cambios}
+    else:  # Account: actualización completa, como el cargador
+        cuerpo = {k: v for k, v in actual.items() if k not in SOLO_LECTURA}
+        cuerpo.update(cambios)
+        if cuerpo.get("AcctNum") is None:
+            cuerpo.pop("AcctNum", None)
+    return d.post(tipo.lower(), cuerpo)[tipo]
+
+
+def nombre_de(r, tipo):
+    n = r.get("DisplayName" if tipo == "Customer" else "Name", "")
+    return n[:-len(" (deleted)")] if n.endswith(" (deleted)") else n
+
+
+def comprobar(r, tipo, esperado):
+    if nombre_de(r, tipo) != esperado.get("DisplayName", esperado.get("Name")):
+        return "nombre"
+    if r.get("Active", True) != esperado["Active"]:
+        return "estado"
+    if tipo == "Account" and (r.get("AcctNum") or "") != (esperado.get("AcctNum") or ""):
+        return "número"
+    return ""
+
+
+def ejecutar(d, pasos, diario, campo):
+    """Aplica pasos[i][campo] en orden. Para al primer error. Devuelve cuántos hizo."""
+    hechos = 0
+    with diario.open("a", encoding="utf-8") as f:
+        for p in pasos:
+            actual = leer_uno(d, p["tipo"], p["Id"])
+            if campo == "despues" and actual["SyncToken"] != p["SyncToken"]:
+                raise qs.ErrorQBO(f"{p['tipo']} Id {p['Id']} cambió después del plan; se detiene")
+            f.write(json.dumps({"t": time.time(), "fase": "va", "campo": campo, **p}, ensure_ascii=False) + "\n")
+            f.flush()
+            nuevo = escribir(d, p["tipo"], actual, p[campo])
+            falla = comprobar(nuevo, p["tipo"], p[campo])
+            f.write(json.dumps({"t": time.time(), "fase": "hecho" if not falla else "difiere",
+                                "tipo": p["tipo"], "Id": p["Id"], "SyncToken": nuevo["SyncToken"],
+                                "leido": {"nombre": nuevo.get("DisplayName", nuevo.get("Name")),
+                                          "AcctNum": nuevo.get("AcctNum"), "Active": nuevo.get("Active")}},
+                               ensure_ascii=False) + "\n")
+            f.flush()
+            if falla:
+                raise qs.ErrorQBO(f"{p['tipo']} Id {p['Id']}: QBO no dejó el {falla} como se pidió; se detiene")
+            hechos += 1
+            time.sleep(PAUSA_S)
+    return hechos
+
+
+def ultimo(c, patron):
+    archivos = sorted(c.glob(patron))
+    if not archivos:
+        raise qs.ErrorQBO(f"No hay ningún {patron} en {c}. Ejecuta antes el paso anterior.", 2)
+    return archivos[-1]
+
+
+# ---------------------------------------------------------------------------
+# Ensayo en el sandbox: sembrar registros parecidos a los restos de la real y probar la reutilización
+# ---------------------------------------------------------------------------
+ENSAYO = "ensayo-"
+
+
+def sembrar(d):
+    """Crea en el sandbox clientes (con subclientes) y cuentas (con subcuentas y número) de ensayo."""
+    sello = time.strftime("%H%M%S")
+    creados = {"clientes": [], "cuentas": []}
+    for i in range(1, 9):
+        c = d.post("customer", {"DisplayName": f"{ENSAYO}{sello}-cliente {i}",
+                                "PrimaryEmailAddr": {"Address": f"ensayo{i}@example.com"}})["Customer"]
+        creados["clientes"].append(c["Id"])
+        if i <= 2:
+            h = d.post("customer", {"DisplayName": f"{ENSAYO}{sello}-cliente {i}-sub",
+                                    "ParentRef": {"value": c["Id"]}, "Job": True})["Customer"]
+            creados["clientes"].append(h["Id"])
+        time.sleep(PAUSA_S)
+    for i in range(1, 6):
+        a = d.post("account", {"Name": f"{ENSAYO}{sello}-cuenta {i}", "AcctNum": f"9{sello[-3:]}{i}",
+                               "AccountType": "Expense", "AccountSubType": "OtherMiscellaneousExpense"})["Account"]
+        creados["cuentas"].append(a["Id"])
+        if i <= 2:
+            h = d.post("account", {"Name": f"{ENSAYO}{sello}-cuenta {i}-sub", "AcctNum": f"8{sello[-3:]}{i}",
+                                   "AccountType": "Expense", "AccountSubType": "OtherMiscellaneousExpense",
+                                   "SubAccount": True, "ParentRef": {"value": a["Id"]}})["Account"]
+            creados["cuentas"].append(h["Id"])
+        time.sleep(PAUSA_S)
+    try:  # duplicado de una cuenta de sistema, como pudo dejar el intento fallido
+        a = d.post("account", {"Name": f"{ENSAYO}{sello}-fondos duplicados", "AccountType": "Other Current Asset",
+                               "AccountSubType": "UndepositedFunds"})["Account"]
+        creados["cuentas"].append(a["Id"])
+        print(f"  Creada una cuenta UndepositedFunds duplicada (Id {a['Id']})")
+    except qs.ErrorQBO as e:
+        print(f"  QBO no deja crear otra UndepositedFunds: {str(e)[:160]}")
+    print(f"Sembrados con prefijo {ENSAYO}{sello}-: {len(creados['clientes'])} clientes y "
+          f"{len(creados['cuentas'])} cuentas")
+    return f"{ENSAYO}{sello}-"
+
+
+def reusar(d, c):
+    """Tras limpiar, intenta crear un cliente y una cuenta con el nombre y número originales."""
+    diarios = sorted(c.glob("diario-*.jsonl"))
+    if not diarios:
+        raise qs.ErrorQBO("No hay diario de limpieza.", 2)
+    cli = cta = None
+    for linea in diarios[-1].read_text(encoding="utf-8").splitlines():
+        r = json.loads(linea)
+        if r["fase"] != "va":
+            continue
+        if r["tipo"] == "Customer" and not cli:
+            cli = r["antes"]
+        if r["tipo"] == "Account" and r["antes"].get("AcctNum") and not cta:
+            cta = r["antes"]
+    ok = True
+    for tipo, cuerpo in (("customer", cli and {"DisplayName": cli["DisplayName"]}),
+                         ("account", cta and {"Name": cta["Name"], "AcctNum": cta["AcctNum"],
+                                              "AccountType": "Expense",
+                                              "AccountSubType": "OtherMiscellaneousExpense"})):
+        if not cuerpo:
+            print(f"  {tipo}: no hay registro limpiado con el que probar")
+            continue
+        try:
+            nuevo = d.post(tipo, cuerpo)
+            print(f"  {tipo}: el nombre{' y el número' if tipo == 'account' else ''} quedaron libres "
+                  f"(creado Id {list(nuevo.values())[0]['Id']})")
+        except qs.ErrorQBO as e:
+            ok = False
+            print(f"  {tipo}: NO quedó libre: {str(e)[:200]}")
+    return ok
+
+
+# ---------------------------------------------------------------------------
+def main():
+    p = argparse.ArgumentParser(description="Limpieza de restos en una empresa de QuickBooks")
+    p.add_argument("modo", choices=["inventario", "plan", "aplicar", "revertir", "verificar", "sembrar", "reusar"])
+    p.add_argument("destino", choices=["sandbox", "real"])
+    p.add_argument("--conservar", default="", help="Ids de cuentas de sistema a conservar, separados por coma")
+    p.add_argument("--tanda", type=int, default=0, help="con 'aplicar': solo N clientes y N//2+1 cuentas")
+    p.add_argument("--prefijo", default="", help="solo sandbox: limpiar solo lo sembrado con este prefijo")
+    p.add_argument("--revisado", default="", help="entidades no consultables revisadas a mano, separadas por coma")
+    p.add_argument("--sin-numero", choices=["vaciar", "z"], default="vaciar",
+                   help="cómo liberar el número de cuenta: vaciarlo o cambiarlo por Z<Id>")
+    args = p.parse_args()
+    conservar = {x.strip() for x in args.conservar.split(",") if x.strip()}
+    revisado = {x.strip() for x in args.revisado.split(",") if x.strip()}
+    opciones = dict(prefijo=args.prefijo, revisado=revisado, sin_numero=args.sin_numero)
+    try:
+        if args.prefijo and (args.destino == "real" or not args.prefijo.startswith(ENSAYO)):
+            raise qs.ErrorQBO(f"--prefijo solo vale en el sandbox y empezando por «{ENSAYO}».", 2)
+        if args.modo in ("aplicar", "revertir", "sembrar", "reusar") and args.destino == "real":
+            raise qs.ErrorQBO("Escribir en la empresa real no está habilitado en este script. No se hace nada.", 2)
+        d = Destino(args.destino)
+        c = carpeta(args.destino)
+        sello = time.strftime("%Y%m%d-%H%M%S")
+
+        if args.modo == "sembrar":
+            prefijo = sembrar(d)
+            print(f"Siguiente: plan sandbox --prefijo {prefijo}")
+            return 0
+        if args.modo == "reusar":
+            return 0 if reusar(d, c) else 1
+
+        if args.modo in ("inventario", "verificar"):
+            datos = inventario(d)
+            ruta = guardar(c / f"inventario-{sello}.json", datos)
+            print(resumen(datos))
+            print(f"Respaldo completo: {ruta}")
+            if args.modo == "verificar":
+                mio = (lambda n: n.startswith(args.prefijo)) if args.prefijo else (lambda n: True)
+                act_cli = sum(1 for x in datos["listas"].get("Customer", []) if x.get("Active", True)
+                              and mio(x["DisplayName"]))
+                act_cta = [x for x in datos["listas"].get("Account", []) if x.get("Active", True) and mio(x["Name"])]
+                plan = planear(datos, conservar, **opciones)
+                print(f"Clientes activos: {act_cli} · Cuentas activas: {len(act_cta)} "
+                      f"(conservadas de sistema: {len(plan['conservadas'])}) · Pasos pendientes: {len(plan['pasos'])}")
+                return 0 if not act_cli and not plan["pasos"] else 1
+            return 0
+
+        if args.modo == "plan":
+            datos = inventario(d)
+            guardar(c / f"inventario-{sello}.json", datos)
+            plan = planear(datos, conservar, **opciones)
+            plan["huella"] = huella(plan)
+            ruta = guardar(c / f"plan-{sello}.json", plan)
+            print(resumen(datos))
+            n_cli = sum(1 for x in plan["pasos"] if x["tipo"] == "Customer")
+            print(f"Plan {plan['huella']}: {n_cli} clientes y {len(plan['pasos']) - n_cli} cuentas por limpiar; "
+                  f"{len(plan['conservadas'])} cuentas de sistema se conservan (Id {', '.join(plan['conservadas'])})")
+            for b in plan["bloqueos"]:
+                print("  BLOQUEO " + b)
+            for b in plan["avisos"]:
+                print("  aviso   " + b)
+            print(f"Plan guardado: {ruta}. Modo plan: no se escribió nada.")
+            return 1 if plan["bloqueos"] else 0
+
+        if args.modo == "aplicar":
+            ruta_plan = ultimo(c, "plan-*.json")
+            plan = json.loads(ruta_plan.read_text(encoding="utf-8"))
+            if plan["realm_id"] != d.realm:
+                raise qs.ErrorQBO("El plan es de otra empresa. No se hace nada.", 2)
+            if plan["bloqueos"]:
+                raise qs.ErrorQBO("El plan tiene bloqueos. No se escribe nada.")
+            opciones.update(prefijo=plan.get("prefijo", ""))
+            ahora = planear(inventario(d), conservar, **opciones)
+            pend = {(x["tipo"], x["Id"]) for x in ahora["pasos"]}
+            if ahora["bloqueos"]:
+                raise qs.ErrorQBO("La empresa cambió desde el plan (hay bloqueos nuevos). Repite 'plan'.")
+            pasos = [x for x in plan["pasos"] if (x["tipo"], x["Id"]) in pend]  # reanudar: salta lo hecho
+            nuevos = pend - {(x["tipo"], x["Id"]) for x in plan["pasos"]}
+            if nuevos:
+                raise qs.ErrorQBO(f"Hay {len(nuevos)} registros nuevos que el plan no tiene. Repite 'plan'.")
+            if args.tanda:
+                cli = [x for x in pasos if x["tipo"] == "Customer"][:args.tanda]
+                cta = [x for x in pasos if x["tipo"] == "Account"][:args.tanda // 2 + 1]
+                pasos = cli + cta
+            diario = c / f"diario-{sello}.jsonl"
+            print(f"Plan {plan['huella']} · {len(pasos)} escrituras · diario {diario}")
+            try:
+                n = ejecutar(d, pasos, diario, "despues")
+            except qs.ErrorQBO as e:
+                print(f"ERROR: {e}", file=sys.stderr)
+                print(f"Parado. Lo hecho está en {diario}; 'revertir' lo deshace.")
+                return 1
+            print(f"Hechas {n} de {len(pasos)}. Comprueba con 'verificar'.")
+            return 0
+
+        if args.modo == "revertir":
+            diarios = sorted(c.glob("diario-*.jsonl"))
+            if not diarios:
+                raise qs.ErrorQBO("No hay diarios que revertir.", 2)
+            hechos = {}
+            for ruta in diarios:
+                for linea in ruta.read_text(encoding="utf-8").splitlines():
+                    r = json.loads(linea)
+                    if r["fase"] == "va" and r["campo"] == "despues":
+                        hechos[(r["tipo"], r["Id"])] = r
+            pasos = list(reversed(list(hechos.values())))  # padres antes que hijos al reactivar
+            for x in pasos:
+                x["SyncToken"] = None
+            diario = c / f"reversion-{sello}.jsonl"
+            print(f"Revertir {len(pasos)} registros · diario {diario}")
+            try:
+                n = ejecutar(d, pasos, diario, "antes")
+            except qs.ErrorQBO as e:
+                print(f"ERROR: {e}", file=sys.stderr)
+                return 1
+            for ruta in diarios:
+                ruta.rename(ruta.with_suffix(".revertido"))
+            print(f"Revertidos {n}.")
+            return 0
+    except (qs.ErrorQBO, ValueError, KeyError) as e:
+        print("ERROR: " + str(e), file=sys.stderr)
+        return getattr(e, "exit_code", 2)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
