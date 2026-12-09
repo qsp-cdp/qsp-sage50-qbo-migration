@@ -151,3 +151,17 @@ factura de proveedor con 7 de ITBMS en la 13100, si la cuenta de impuesto de QBO
 python3 qbo/prueba_sandbox.py leer
 python3 qbo/prueba_sandbox.py aplicar
 ```
+
+## Empresa real, solo lectura (`qbo_produccion.py`, 9 dic)
+
+Intuit habilitó las claves de producción de «Test App» el 9 dic. Este script es aparte del
+sandbox y **no tiene ninguna función que escriba**: solo lee. Cargar o limpiar la empresa real
+será otro cambio, revisado aparte y con el «envíalo» de Isaac.
+
+- Client ID, secreto y tokens de producción en `~/.qsp-qbo/produccion/` (700/600), nunca en el
+  código (compromiso con Intuit). Se guardan con `guardar-id` y `guardar-secreto`, sin verse.
+- Redirect URI de producción: `https://quickservicepanama.com/pages/qbo-conectado`. La página no
+  existe; la tienda muestra «no encontrada» y se copia el `code` de la barra.
+- `conectar` rechaza cualquier empresa que no sea Quick Service Supplies.
+- Orden: `guardar-id`, `guardar-secreto`, autorizar con el enlace que da Claude, `conectar`,
+  `empresa`. Para cortar el acceso: `desconectar` (revoca en Intuit y borra los tokens).

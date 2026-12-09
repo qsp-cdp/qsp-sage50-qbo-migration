@@ -61,9 +61,13 @@ nada; tras autorizar, el navegador muestra esa dirección con el código y se pe
 
 - Producción: el client ID y el client secret de producción se guardan solo en archivos del VPS
   legibles por `codex` (como hoy el secreto del sandbox), nunca en el código ni en el repositorio.
-  Antes de conectar la empresa real hay que adaptar `qbo/qbo_sandbox.py` (hoy el ID del sandbox
-  está en el código, por ser público).
+  Hecho el 9 dic con `qbo/qbo_produccion.py` (solo lectura, archivos en `~/.qsp-qbo/produccion/`).
 - Respuestas veraces: los datos los leen asistentes de IA (Anthropic; modelos de OpenAI y Google
   en las consultas) en nombre de la empresa; endpoints de OAuth fijos en el código, no por
   discovery document; `intuit_tid` se muestra solo en errores; sin webhooks, CDC ni WebSocket.
 
+
+## Estado (9 dic)
+
+Cuestionario enviado; Intuit muestra «LIVE PRODUCTION DATA» en Keys and credentials > Production.
+Redirect URI de producción: `https://quickservicepanama.com/pages/qbo-conectado`.
