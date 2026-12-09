@@ -56,3 +56,14 @@ nada; tras autorizar, el navegador muestra esa dirección con el código y se pe
 > records. It is not shared with, sold to or disclosed to third parties. Access tokens are
 > stored on a company-controlled server, readable only by the service account, and are deleted
 > when the app is disconnected. Requests about this policy: (correo de la empresa).
+
+## Compromisos declarados a Intuit (9 dic)
+
+- Producción: el client ID y el client secret de producción se guardan solo en archivos del VPS
+  legibles por `codex` (como hoy el secreto del sandbox), nunca en el código ni en el repositorio.
+  Antes de conectar la empresa real hay que adaptar `qbo/qbo_sandbox.py` (hoy el ID del sandbox
+  está en el código, por ser público).
+- Respuestas veraces: los datos los leen asistentes de IA (Anthropic; modelos de OpenAI y Google
+  en las consultas) en nombre de la empresa; endpoints de OAuth fijos en el código, no por
+  discovery document; `intuit_tid` se muestra solo en errores; sin webhooks, CDC ni WebSocket.
+
