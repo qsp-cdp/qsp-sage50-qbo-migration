@@ -99,6 +99,16 @@ class Destino:
             raise err
 
     def post(self, ruta, cuerpo):
+        """Escribe (solo sandbox). Ante HTTP 429 espera 5, 15 y 45 s antes de rendirse."""
+        for espera in (5, 15, 45, None):
+            try:
+                return self._post(ruta, cuerpo)
+            except qs.ErrorQBO as e:
+                if getattr(e, "status", None) != 429 or espera is None:
+                    raise
+                time.sleep(espera)
+
+    def _post(self, ruta, cuerpo):
         if self.nombre != "sandbox":
             raise qs.ErrorQBO("Escribir en la empresa real no está habilitado en este script.", 2)
         import json as _j
@@ -247,6 +257,12 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar"):
     if tb:
         de_empresa.append(f"el balance de comprobación no está en cero ({tb})")
 
+    if not prefijo:
+        for ent, lista in (("Vendor", bloqueos), ("Employee", avisos), ("Item", avisos)):
+            n = sum(1 for x in datos["listas"].get(ent, []) if x.get("Active", True))
+            if n:
+                lista.append(f"hay {n} {ent} activos: comparten nombres con los clientes; revisar antes de cargar")
+
     def mio(nombre):
         return not prefijo or nombre.startswith(prefijo)
 
@@ -313,8 +329,8 @@ def escribir(d, tipo, actual, cambios):
     else:  # Account: actualización completa, como el cargador
         cuerpo = {k: v for k, v in actual.items() if k not in SOLO_LECTURA}
         cuerpo.update(cambios)
-        if cuerpo.get("AcctNum") is None:
-            cuerpo.pop("AcctNum", None)
+        if not cuerpo.get("AcctNum"):
+            cuerpo.pop("AcctNum", None)  # actualización completa sin el campo: QBO lo vacía (Gemini)
     return d.post(tipo.lower(), cuerpo)[tipo]
 
 
