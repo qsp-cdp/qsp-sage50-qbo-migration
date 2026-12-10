@@ -209,6 +209,9 @@ def resumen(datos):
     tx = {k: len(v) for k, v in datos["transacciones"].items() if v}
     lin.append("  Transacciones: " + (", ".join(f"{k} {v}" for k, v in tx.items()) if tx else "ninguna"))
     lin.append(f"  Balance de comprobación (suma de valores absolutos): {total_balance(datos)}")
+    cur = (datos.get("preferencias") or {}).get("Preferences", {}).get("CurrencyPrefs", {})
+    lin.append(f"  Moneda base: {(cur.get('HomeCurrency') or {}).get('value')} · "
+               f"multidivisa: {'activada' if cur.get('MultiCurrencyEnabled') else 'apagada'}")
     if datos["no_consultable"]:
         lin.append("  NO CONSULTABLE: " + ", ".join(datos["no_consultable"]))
     return "\n".join(lin)
