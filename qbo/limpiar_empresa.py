@@ -64,6 +64,10 @@ TRANSACCIONES = ["Invoice", "Payment", "SalesReceipt", "Deposit", "JournalEntry"
                  "BillPayment", "VendorCredit", "CreditMemo", "RefundReceipt", "Estimate",
                  "PurchaseOrder", "Transfer", "TimeActivity", "CreditCardPayment",
                  "InventoryAdjustment", "RecurringTransaction"]
+# Datos de contacto que se borran de los clientes viejos con --borrar-datos (se guardan en el diario).
+CONTACTO = ("GivenName", "MiddleName", "FamilyName", "Title", "Suffix", "CompanyName", "PrintOnCheckName",
+            "PrimaryEmailAddr", "PrimaryPhone", "Mobile", "AlternatePhone", "Fax", "WebAddr",
+            "BillAddr", "ShipAddr", "Notes")
 SOLO_LECTURA = ("MetaData", "CurrentBalance", "CurrentBalanceWithSubAccounts", "FullyQualifiedName",
                 "domain", "sparse")
 
@@ -238,7 +242,7 @@ def profundidad(r, campo_padre, por_id):
     return n
 
 
-def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar"):
+def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", borrar_datos=False):
     """prefijo (solo ensayo en el sandbox): limita la limpieza a los registros sembrados, cuyo nombre
     empieza así; los bloqueos de empresa (transacciones, balance) pasan a avisos porque el sandbox trae
     datos de ejemplo. revisado: entidades no consultables que Isaac revisó a mano en pantalla."""
@@ -276,9 +280,13 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar"):
         if float(c.get("Balance") or 0) or float(c.get("BalanceWithJobs") or 0):
             bloqueos.append(f"cliente Id {c['Id']} tiene saldo")
             continue
-        pasos.append({"tipo": "Customer", "Id": c["Id"], "SyncToken": c["SyncToken"],
-                      "antes": {"DisplayName": c["DisplayName"], "Active": c.get("Active", True)},
-                      "despues": {"DisplayName": f"{PREFIJO_CLIENTE}{c['Id']}", "Active": False}})
+        paso = {"tipo": "Customer", "Id": c["Id"], "SyncToken": c["SyncToken"],
+                "antes": {"DisplayName": c["DisplayName"], "Active": c.get("Active", True)},
+                "despues": {"DisplayName": f"{PREFIJO_CLIENTE}{c['Id']}", "Active": False}}
+        if borrar_datos:
+            paso["antes"].update({k: c[k] for k in CONTACTO if k in c})
+            paso["despues"]["_borrar"] = True
+        pasos.append(paso)
 
     cuentas = datos["listas"].get("Account", [])
     por_id = {a["Id"]: a for a in cuentas}
@@ -324,7 +332,11 @@ def leer_uno(d, tipo, id_):
 
 
 def escribir(d, tipo, actual, cambios):
-    if tipo == "Customer":
+    if tipo == "Customer" and cambios.get("_borrar"):
+        # Actualización completa sin los campos de contacto: QBO los vacía.
+        cuerpo = {k: v for k, v in actual.items() if k not in SOLO_LECTURA and k not in CONTACTO}
+        cuerpo.update({k: v for k, v in cambios.items() if k != "_borrar"})
+    elif tipo == "Customer":
         cuerpo = {"Id": actual["Id"], "SyncToken": actual["SyncToken"], "sparse": True, **cambios}
     else:  # Account: actualización completa, como el cargador
         cuerpo = {k: v for k, v in actual.items() if k not in SOLO_LECTURA}
@@ -346,6 +358,8 @@ def comprobar(r, tipo, esperado):
         return "estado"
     if tipo == "Account" and (r.get("AcctNum") or "") != (esperado.get("AcctNum") or ""):
         return "número"
+    if esperado.get("_borrar") and any(r.get(k) for k in CONTACTO if k not in ("BillAddr", "ShipAddr")):
+        return "contacto"
     return ""
 
 
@@ -463,12 +477,15 @@ def main():
     p.add_argument("--tanda", type=int, default=0, help="con 'aplicar': solo N clientes y N//2+1 cuentas")
     p.add_argument("--prefijo", default="", help="solo sandbox: limpiar solo lo sembrado con este prefijo")
     p.add_argument("--revisado", default="", help="entidades no consultables revisadas a mano, separadas por coma")
+    p.add_argument("--borrar-datos", action="store_true",
+                   help="borrar también correo, teléfono, dirección y nombres de los clientes viejos")
     p.add_argument("--sin-numero", choices=["vaciar", "z"], default="vaciar",
                    help="cómo liberar el número de cuenta: vaciarlo o cambiarlo por Z<Id>")
     args = p.parse_args()
     conservar = {x.strip() for x in args.conservar.split(",") if x.strip()}
     revisado = {x.strip() for x in args.revisado.split(",") if x.strip()}
-    opciones = dict(prefijo=args.prefijo, revisado=revisado, sin_numero=args.sin_numero)
+    opciones = dict(prefijo=args.prefijo, revisado=revisado, sin_numero=args.sin_numero,
+                    borrar_datos=args.borrar_datos)
     try:
         if args.prefijo and (args.destino == "real" or not args.prefijo.startswith(ENSAYO)):
             raise qs.ErrorQBO(f"--prefijo solo vale en el sandbox y empezando por «{ENSAYO}».", 2)
