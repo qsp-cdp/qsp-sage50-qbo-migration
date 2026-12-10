@@ -203,8 +203,8 @@ def total_balance(datos):
     def recorrer(filas):
         nonlocal total
         for f in filas:
-            if f.get("type") == "Data":
-                for col in f.get("ColData", [])[1:]:
+            if f.get("ColData"):  # filas de datos (QBO no siempre pone type="Data")
+                for col in f["ColData"][1:]:
                     try:
                         total += abs(float(col.get("value") or 0))
                     except ValueError:
@@ -212,6 +212,12 @@ def total_balance(datos):
             if "Rows" in f:
                 recorrer(f["Rows"].get("Row", []))
     recorrer(rep.get("Rows", {}).get("Row", []))
+    # Respaldo de la comprobación: saldos actuales de las cuentas, por si el informe viene vacío.
+    for c in datos["listas"].get("Account", []):
+        try:
+            total += abs(float(c.get("CurrentBalance") or 0))
+        except (TypeError, ValueError):
+            pass
     return round(total, 2)
 
 
@@ -404,6 +410,7 @@ ENSAYO = "ensayo-"
 def sembrar(d):
     """Crea en el sandbox clientes (con subclientes) y cuentas (con subcuentas y número) de ensayo."""
     sello = time.strftime("%H%M%S")
+    print(f"Prefijo de este ensayo: {ENSAYO}{sello}-")
     creados = {"clientes": [], "cuentas": []}
     for i in range(1, 9):
         c = d.post("customer", {"DisplayName": f"{ENSAYO}{sello}-cliente {i}",
@@ -416,11 +423,11 @@ def sembrar(d):
         time.sleep(PAUSA_S)
     for i in range(1, 6):
         a = d.post("account", {"Name": f"{ENSAYO}{sello}-cuenta {i}", "AcctNum": f"9{sello[-3:]}{i}",
-                               "AccountType": "Expense", "AccountSubType": "OtherMiscellaneousExpense"})["Account"]
+                               "AccountType": "Other Expense", "AccountSubType": "OtherMiscellaneousExpense"})["Account"]
         creados["cuentas"].append(a["Id"])
         if i <= 2:
             h = d.post("account", {"Name": f"{ENSAYO}{sello}-cuenta {i}-sub", "AcctNum": f"8{sello[-3:]}{i}",
-                                   "AccountType": "Expense", "AccountSubType": "OtherMiscellaneousExpense",
+                                   "AccountType": "Other Expense", "AccountSubType": "OtherMiscellaneousExpense",
                                    "SubAccount": True, "ParentRef": {"value": a["Id"]}})["Account"]
             creados["cuentas"].append(h["Id"])
         time.sleep(PAUSA_S)
@@ -453,7 +460,7 @@ def reusar(d, c):
     ok = True
     for tipo, cuerpo in (("customer", cli and {"DisplayName": cli["DisplayName"]}),
                          ("account", cta and {"Name": cta["Name"], "AcctNum": cta["AcctNum"],
-                                              "AccountType": "Expense",
+                                              "AccountType": "Other Expense",
                                               "AccountSubType": "OtherMiscellaneousExpense"})):
         if not cuerpo:
             print(f"  {tipo}: no hay registro limpiado con el que probar")
