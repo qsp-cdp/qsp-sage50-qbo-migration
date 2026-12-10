@@ -127,7 +127,8 @@ consulta cuando estén las tres):
 
 Pendiente de decidir con Isaac (salió en la consulta): si a los clientes inactivos se les borran
 también correo, teléfono y dirección; revocar la app del intento fallido si sigue conectada;
-confirmar que la moneda base PAB es la deseada (es lo único que justificaría el camino B).
+la moneda base ya no es motivo para el camino B: Isaac la cambió de PAB a USD el 10 dic (ver
+`docs/decisions.md`); el inventario debe confirmar USD y la multidivisa apagada.
 
 ## Por comprobar en el ensayo
 

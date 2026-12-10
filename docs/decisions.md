@@ -79,3 +79,11 @@ Decisión: no se crean 66060 (Tasa Única), 50016 y 50025 (aduana) ni 40500 (dev
 tuvieron movimiento en 12 meses; si hicieran falta, se crean a mano.
 Quién decidió: Isaac, en el chat del proyecto («Podemos dejar fuera las 4 cuentas»).
 
+
+## 2026-12-10 Moneda base USD en la empresa real
+Decisión: la moneda base de la empresa real pasa de PAB a USD, igual que el sandbox, Sage y los
+demás sistemas. QBO lo permite mientras la multidivisa no se haya activado nunca (ayuda de Intuit);
+la DGI acepta USD y PAB en la factura electrónica (falta que HKA lo confirme para su módulo de QBO).
+No activar la multidivisa: fijaría la moneda para siempre.
+Quién decidió: Isaac, en el chat del proyecto («lo cambié»; lo hizo él en pantalla). Pendiente de
+confirmar con `python3 qbo/limpiar_empresa.py inventario real`.

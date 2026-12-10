@@ -127,7 +127,8 @@ Consecuencias para el plan (no se toca la empresa real; se sigue ensayando en el
    hará falta un inventario de esas 157 cuentas y una tabla de equivalencias.
 3. **Los 983 clientes.** Saber quién los cargó y de dónde antes de decidir si se conservan,
    se emparejan con los de Sage o se reemplazan; afecta a la fusión de clientes.
-4. **Moneda.** La real está en PAB y el sandbox es US en USD. PAB y USD van a la par, pero
+4. **Moneda.** Resuelto el 10 dic: Isaac cambió la moneda base de la real a USD, igual que el
+   sandbox (ver `docs/decisions.md`). Texto anterior: la real estaba en PAB y el sandbox es US en USD. PAB y USD van a la par, pero
    los informes, plantillas y el ensayo deben contar con la diferencia; ver si el sandbox
    puede ponerse en PAB.
 5. **ITBMS.** Con la ubicación del impuesto en Panamá, el impuesto de ventas puede
