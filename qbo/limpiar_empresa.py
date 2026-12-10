@@ -203,8 +203,8 @@ def total_balance(datos):
     def recorrer(filas):
         nonlocal total
         for f in filas:
-            if f.get("type") == "Data":
-                for col in f.get("ColData", [])[1:]:
+            if f.get("ColData"):  # filas de datos (QBO no siempre pone type="Data")
+                for col in f["ColData"][1:]:
                     try:
                         total += abs(float(col.get("value") or 0))
                     except ValueError:
@@ -212,6 +212,12 @@ def total_balance(datos):
             if "Rows" in f:
                 recorrer(f["Rows"].get("Row", []))
     recorrer(rep.get("Rows", {}).get("Row", []))
+    # Respaldo de la comprobación: saldos actuales de las cuentas, por si el informe viene vacío.
+    for c in datos["listas"].get("Account", []):
+        try:
+            total += abs(float(c.get("CurrentBalance") or 0))
+        except (TypeError, ValueError):
+            pass
     return round(total, 2)
 
 
