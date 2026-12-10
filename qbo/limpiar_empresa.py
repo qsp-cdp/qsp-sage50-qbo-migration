@@ -279,7 +279,7 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", 
     clientes = datos["listas"].get("Customer", [])
     por_id = {c["Id"]: c for c in clientes}
     for c in sorted(clientes, key=lambda c: -profundidad(c, "ParentRef", por_id)):
-        if not c.get("Active", True) and c["DisplayName"].startswith(PREFIJO_CLIENTE):
+        if not c.get("Active", True) and nombre_de(c, "Customer").startswith(PREFIJO_CLIENTE):
             continue  # ya limpio
         if not mio(c["DisplayName"]):
             continue
@@ -287,7 +287,7 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", 
             bloqueos.append(f"cliente Id {c['Id']} tiene saldo")
             continue
         paso = {"tipo": "Customer", "Id": c["Id"], "SyncToken": c["SyncToken"],
-                "antes": {"DisplayName": c["DisplayName"], "Active": c.get("Active", True)},
+                "antes": {"DisplayName": nombre_de(c, "Customer"), "Active": c.get("Active", True)},
                 "despues": {"DisplayName": f"{PREFIJO_CLIENTE}{c['Id']}", "Active": False}}
         if borrar_datos:
             paso["antes"].update({k: c[k] for k in CONTACTO if k in c})
@@ -310,7 +310,7 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", 
     for a in sorted(cuentas, key=lambda a: -profundidad(a, "ParentRef", por_id)):
         if a["Id"] in conservadas or a["Id"] in conservar_ids:
             continue
-        if not a.get("Active", True) and a["Name"].startswith(PREFIJO_CUENTA):
+        if not a.get("Active", True) and nombre_de(a, "Account").startswith(PREFIJO_CUENTA):
             continue
         if not mio(a["Name"]):
             continue
@@ -318,7 +318,8 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", 
             bloqueos.append(f"cuenta Id {a['Id']} tiene saldo")
             continue
         pasos.append({"tipo": "Account", "Id": a["Id"], "SyncToken": a["SyncToken"],
-                      "antes": {"Name": a["Name"], "AcctNum": a.get("AcctNum"), "Active": a.get("Active", True)},
+                      "antes": {"Name": nombre_de(a, "Account"), "AcctNum": a.get("AcctNum"),
+                                "Active": a.get("Active", True)},
                       "despues": {"Name": f"{PREFIJO_CUENTA}{a['Id']}",
                                   "AcctNum": "" if sin_numero == "vaciar" else f"Z{a['Id']}", "Active": False}})
     return {"realm_id": datos["realm_id"], "fecha": time.strftime("%Y-%m-%d %H:%M:%S"), "prefijo": prefijo,
@@ -344,12 +345,28 @@ def escribir(d, tipo, actual, cambios):
         cuerpo.update({k: v for k, v in cambios.items() if k != "_borrar"})
     elif tipo == "Customer":
         cuerpo = {"Id": actual["Id"], "SyncToken": actual["SyncToken"], "sparse": True, **cambios}
-    else:  # Account: actualización completa, como el cargador
-        cuerpo = {k: v for k, v in actual.items() if k not in SOLO_LECTURA}
-        cuerpo.update(cambios)
-        if not cuerpo.get("AcctNum"):
-            cuerpo.pop("AcctNum", None)  # actualización completa sin el campo: QBO lo vacía (Gemini)
+    else:
+        return escribir_cuenta(d, actual, cambios)
     return d.post(tipo.lower(), cuerpo)[tipo]
+
+
+def escribir_cuenta(d, actual, cambios):
+    """Ensayo del 10 dic: si la misma petición lleva Active=false, QBO desactiva la cuenta pero ignora
+    el nombre y el número. Por eso van en dos escrituras: primero nombre y número con la cuenta activa
+    (si estaba inactiva, se reactiva un momento) y después, si toca, desactivar."""
+    cuerpo = {k: v for k, v in actual.items() if k not in SOLO_LECTURA}
+    cuerpo.update(Name=cambios["Name"], Active=True)
+    if cambios.get("AcctNum"):
+        cuerpo["AcctNum"] = cambios["AcctNum"]
+    else:
+        cuerpo.pop("AcctNum", None)  # actualización completa sin el campo: QBO lo vacía (Gemini)
+    nueva = d.post("account", cuerpo)["Account"]
+    if cambios["Active"]:
+        return nueva
+    time.sleep(PAUSA_S)
+    cuerpo = {k: v for k, v in nueva.items() if k not in SOLO_LECTURA}
+    cuerpo["Active"] = False
+    return d.post("account", cuerpo)["Account"]
 
 
 def nombre_de(r, tipo):
