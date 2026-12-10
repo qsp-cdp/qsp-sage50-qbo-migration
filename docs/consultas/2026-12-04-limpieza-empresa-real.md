@@ -90,5 +90,5 @@ En `qbo/limpiar_empresa.py` (PR #17): todo lo de «coinciden los tres» y «dos 
 script, más la tanda de prueba, el diario y la reversión, el número vaciado por actualización completa
 sin el campo, los proveedores activos como bloqueo (empleados y productos como aviso), el orden por
 profundidad sin límite de niveles y los reintentos ante 429. Pendiente aparte: quitar el literal
-inglés de `crear_cuentas.py` y darle un `plan` de solo lectura para la real; decidir con Isaac si se
-borran correo, teléfono y dirección de los clientes inactivos.
+inglés de `crear_cuentas.py` y darle un `plan` de solo lectura para la real; Isaac decidió el 10 dic
+no borrar correo, teléfono ni dirección de los clientes inactivos (se limpia sin `--borrar-datos`).

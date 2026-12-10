@@ -87,3 +87,8 @@ la DGI acepta USD y PAB en la factura electrónica (falta que HKA lo confirme pa
 No activar la multidivisa: fijaría la moneda para siempre.
 Quién decidió: Isaac, en el chat del proyecto («lo cambié»; lo hizo él en pantalla). Pendiente de
 confirmar con `python3 qbo/limpiar_empresa.py inventario real`.
+
+## 2026-12-10 Los clientes viejos conservan sus datos de contacto
+Decisión: al limpiar la empresa real, los clientes del intento fallido se renombran y desactivan,
+pero no se les borra correo, teléfono ni dirección (`limpiar_empresa.py` sin `--borrar-datos`).
+Quién decidió: Isaac, en una tarjeta de decisión («No, dejarlos»), tras la consulta del 9-10 dic.
