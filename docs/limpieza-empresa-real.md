@@ -2,8 +2,12 @@
 
 Estado: **borrador**. No se ejecuta nada hasta que pase la consulta a Fable 5.2, Astra 6.2 y
 Gemini Carbon (`docs/consultas/2026-12-04-limpieza-empresa-real.md`) e Isaac dé su «envíalo»
-sobre la versión final. Ejecutarlo requiere además las claves de producción de Intuit
-para la app propia «Test App» del espacio «QSS - Sandbox» (registro de tareas).
+sobre la versión final.
+
+Actualización del 9 dic: las claves de producción de «Test App» ya están habilitadas y el VPS
+lee la empresa real con `qbo/qbo_produccion.py`, que **no tiene funciones de escritura**
+(PR #15). Para limpiar hará falta un script aparte con escrituras, revisado y auditado por
+separado, que solo se ejecute en la real tras el «envíalo».
 
 ## Situación
 
@@ -40,7 +44,8 @@ verificación al final.
 
 ### Paso 0. Requisitos
 
-- Claves de producción y autorización de la app en la empresa real (Isaac la conecta).
+- Claves de producción y autorización de la app en la empresa real: **hecho el 9 dic**
+  (solo lectura). Falta el script de limpieza con escrituras, auditado.
 - Ensayo completo en una empresa sandbox con datos de ejemplo, con resultado limpio.
 - «Envíalo» de Isaac sobre esta versión del procedimiento.
 
@@ -97,6 +102,33 @@ con el inventario y se deciden con la configuración del ITBMS.
   listadas).
 - `python3 qbo/crear_cuentas.py plan` contra la empresa real: **0 bloqueos**.
 - Informe a Isaac con totales antes y después.
+
+## Herramienta: `qbo/limpiar_empresa.py` (9 dic, para el ensayo)
+
+Recoge lo que pidieron Fable 5.2 y Astra 6.2 en la consulta (Gemini pendiente; el resumen va a la
+consulta cuando estén las tres):
+
+- `inventario` y `plan` leen la empresa (sandbox o **real**, solo lectura) y guardan respaldo y plan
+  en `~/.qsp-qbo/limpieza/<destino>/` (700/600). Nada se escribe antes de un plan sin bloqueos.
+- Bloquea: cualquier transacción, balance de comprobación distinto de cero, cliente o cuenta con
+  saldo, entidad que la API no deja consultar (salvo que Isaac la revise en pantalla:
+  `--revisado`), y más de una cuenta activa del mismo subtipo de sistema (se elige cuál se
+  conserva por Id con `--conservar`; ninguna se toca hasta decidirlo).
+- `aplicar` rehace la lectura, se niega si la empresa cambió desde el plan (SyncToken o registros
+  nuevos), **para al primer error**, deja diario antes y después de cada escritura y salta lo ya
+  hecho al reanudar. `--tanda 5` hace solo 5 clientes y 3 cuentas.
+- Clientes: una sola escritura (nombre `zz-viejo-<Id>` y desactivar). Cuentas: actualización
+  completa (nombre `zz-viejo <Id>`, número vacío o `Z<Id>` con `--sin-numero z`, desactivar).
+  Hijos antes que padres.
+- `revertir` devuelve nombre, número y estado desde los diarios. `sembrar` y `reusar` (solo
+  sandbox) crean registros de ensayo y prueban que nombre y número quedaron libres.
+- **`aplicar real` y `revertir real` se niegan.** Habilitarlos será un cambio aparte, auditado,
+  después del ensayo y del «envíalo».
+
+Pendiente de decidir con Isaac (salió en la consulta): si a los clientes inactivos se les borran
+también correo, teléfono y dirección; revocar la app del intento fallido si sigue conectada;
+la moneda base ya no es motivo para el camino B: Isaac la cambió de PAB a USD el 10 dic (ver
+`docs/decisions.md`); el inventario debe confirmar USD y la multidivisa apagada.
 
 ## Por comprobar en el ensayo
 

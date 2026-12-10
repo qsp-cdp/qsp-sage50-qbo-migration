@@ -29,6 +29,10 @@ con datos de ejemplo: renombrar a un nombre neutro y desactivar clientes y cuent
 las cuentas de sistema para que el cargador las renombre, y no borrar nada salvo
 transacciones, que irían aparte con su propio «envíalo».
 
+Nota del 9 dic: la consulta se lanza hoy (Isaac: «Sí, empieza»). Desde el 9 dic el VPS lee la
+empresa real en solo lectura con `qbo/qbo_produccion.py`; el script de limpieza con escrituras
+está por escribir.
+
 ## Preguntas
 
 1. ¿B o C? ¿Hay un riesgo de dejar registros inactivos en la empresa que justifique pagar
@@ -49,4 +53,42 @@ concretos.
 
 ## Respuestas
 
-Pendientes.
+Recogidas el 9 y 10 dic, cada consultor sin ver las otras respuestas. Las tres dicen **«adelante con
+cambios»**. Textos completos en los archivos del proyecto de Claude,
+`migracion-qbo/consulta-limpieza/respuestas/`; aquí va el resumen fiel.
+
+| Consultor | Modelo y modo | Fecha (UTC) | Veredicto |
+|---|---|---|---|
+| Fable 5.2 | Claude Fable 5.2, subagente de solo lectura del proyecto de Claude | 9 dic ~22:30 | adelante con cambios |
+| Astra 6.2 | `gpt-6.2-astra` por el auditor de OpenAI de la PC Gerencia, sin herramientas | 9 dic ~22:40 | adelante con cambios |
+| Gemini Carbon | Gemini 4 Carbon High, Antigravity en T3 Code, Supervised, copia de lectura | 10 dic ~21:05 | adelante con cambios |
+
+**Coinciden los tres**: camino C, no B. Nada se escribe hasta tener inventario completo y plan sin
+bloqueos. Cualquier transacción, saldo, cuenta de sistema ambigua o error detiene. Renombrar libera
+el nombre visible, pero no está demostrado que vaciar el número funcione: lo debe probar el ensayo
+releyendo. Los clientes inactivos conservan correo, teléfono y dirección si no se borran. Hay
+configuración de Advanced que la API no ve (reglas de precios, campos personalizados, reglas
+bancarias): revisión en pantalla. `crear_cuentas.py` necesita un `plan` de solo lectura para la
+real. El sandbox US no prueba el impuesto de Panamá: hace falta `plan` limpio sobre la real.
+
+**Dos de tres**: parar al primer error en vez de contar y seguir (Fable, Astra); diario y reversión
+probada (Fable, Astra); `crear_cuentas.py` busca el literal inglés «Cost of Goods Sold», que
+fallaría en la empresa en español (Astra, Gemini); reanudar sin duplicar y respetar el límite de
+peticiones (Fable, Gemini).
+
+**Solo uno**: Fable: revocar la app del intento fallido si sigue conectada, y que nadie trabaje en la
+empresa durante la limpieza; tanda de prueba de 5 clientes y 3 cuentas. Astra: Isaac aprueba la
+lista de Id concreta antes de escribir; proteger el respaldo y ensayar recuperar una muestra.
+Gemini: vaciar el número con actualización completa sin el campo; proveedores y empleados comparten
+nombre con clientes; jerarquías de hasta 5 niveles; reintentar ante HTTP 429.
+
+**Desfasado**: Fable y Gemini hablan de la moneda PAB; desde el 10 dic es USD por decisión de Isaac.
+
+## Qué se cambió por la consulta
+
+En `qbo/limpiar_empresa.py` (PR #17): todo lo de «coinciden los tres» y «dos de tres» que toca al
+script, más la tanda de prueba, el diario y la reversión, el número vaciado por actualización completa
+sin el campo, los proveedores activos como bloqueo (empleados y productos como aviso), el orden por
+profundidad sin límite de niveles y los reintentos ante 429. Pendiente aparte: quitar el literal
+inglés de `crear_cuentas.py` y darle un `plan` de solo lectura para la real; Isaac decidió el 10 dic
+no borrar correo, teléfono ni dirección de los clientes inactivos (se limpia sin `--borrar-datos`).
