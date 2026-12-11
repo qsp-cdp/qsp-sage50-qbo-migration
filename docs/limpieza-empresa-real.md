@@ -142,7 +142,10 @@ consulta cuando estén las tres):
   - No se puede hacer un plan nuevo con registros a medias; `--revisado` solo vale para lo que de
     verdad no se pudo consultar; un informe de saldos ilegible bloquea. `sembrar`, `reusar` y
     `--borrar-datos` se niegan en la real.
-  - Pruebas con API simulada: `python3 qbo/prueba_limpiar_simulada.py` (29 comprobaciones).
+  - Nombres: el diario se escribe en JSON ASCII y se lee por LF (un nombre con U+2028 no lo rompe);
+    en un registro activo el nombre se toma literal aunque termine en « (deleted)».
+  - `revertir real` se niega si la empresa ya tiene transacciones o saldos: eso sería otra cosa.
+  - Pruebas con API simulada: `python3 qbo/prueba_limpiar_simulada.py` (34 comprobaciones).
   - Ejecutarlo requiere el «envíalo» de Isaac.
 
 Pendiente de decidir con Isaac (salió en la consulta): si a los clientes inactivos se les borran

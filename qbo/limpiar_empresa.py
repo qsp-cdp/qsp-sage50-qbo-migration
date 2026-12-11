@@ -367,6 +367,9 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", 
         if float(c.get("Balance") or 0) or float(c.get("BalanceWithJobs") or 0):
             bloqueos.append(f"cliente Id {c['Id']} tiene saldo")
             continue
+        if not c.get("Active", True) and nombre_de(c, "Customer").endswith(" (deleted)"):
+            bloqueos.append(f"cliente Id {c['Id']} inactivo con « (deleted)» doble: nombre original ambiguo")
+            continue
         paso = {"tipo": "Customer", "Id": c["Id"], "SyncToken": c["SyncToken"],
                 "antes": {"DisplayName": nombre_de(c, "Customer"), "Active": c.get("Active", True)},
                 "despues": {"DisplayName": f"{PREFIJO_CLIENTE}{c['Id']}", "Active": False}}
@@ -398,6 +401,9 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", 
         if float(a.get("CurrentBalance") or 0) or float(a.get("CurrentBalanceWithSubAccounts") or 0):
             bloqueos.append(f"cuenta Id {a['Id']} tiene saldo")
             continue
+        if not a.get("Active", True) and nombre_de(a, "Account").endswith(" (deleted)"):
+            bloqueos.append(f"cuenta Id {a['Id']} inactiva con « (deleted)» doble: nombre original ambiguo")
+            continue
         pasos.append({"tipo": "Account", "Id": a["Id"], "SyncToken": a["SyncToken"],
                       "antes": {"Name": nombre_de(a, "Account"), "AcctNum": a.get("AcctNum"),
                                 "Active": a.get("Active", True)},
@@ -423,7 +429,8 @@ class Diario:
         self.f = abrir_privado(ruta)
 
     def __call__(self, **campos):
-        self.f.write(json.dumps({"t": time.time(), "huella": self.huella, **campos}, ensure_ascii=False) + "\n")
+        # ensure_ascii: ningún carácter de un nombre (U+2028, U+0085...) puede partir la línea
+        self.f.write(json.dumps({"t": time.time(), "huella": self.huella, **campos}, ensure_ascii=True) + "\n")
         self.f.flush()
         os.fsync(self.f.fileno())
 
@@ -433,11 +440,14 @@ class Diario:
 
 def leer_diario(ruta):
     """Lee un diario. Una última línea cortada (caída a mitad de escritura) se ignora con aviso."""
-    filas, lineas = [], ruta.read_text(encoding="utf-8").splitlines()
+    lineas = ruta.read_bytes().split(b"\n")
+    if lineas and lineas[-1] == b"":
+        lineas.pop()
+    filas = []
     for i, linea in enumerate(lineas):
         try:
-            filas.append(json.loads(linea))
-        except ValueError:
+            filas.append(json.loads(linea.decode("utf-8")))
+        except ValueError:  # incluye UnicodeDecodeError
             if i != len(lineas) - 1:
                 raise qs.ErrorQBO(f"{ruta.name}: línea {i + 1} dañada. Revisarlo a mano.", 2)
             print(f"  aviso: {ruta.name} termina en una línea cortada; se ignora", file=sys.stderr)
@@ -460,9 +470,13 @@ def registro(rutas, h):
     for r in filas:
         e = reg.setdefault((r["tipo"], r["Id"]), {"token": None, "final": False, "campo": None})
         if r["fase"] == "va":
-            e["campo"], e["final"] = r["campo"], False
+            e["campo"], e["final"], e["abierto"] = r["campo"], False, True
+        elif not e.get("abierto"):
+            raise qs.ErrorQBO(f"Diario: {r['fase']} de {r['tipo']} Id {r['Id']} sin 'va' previo. Revisarlo a mano.", 2)
         else:
             e["token"], e["final"] = r["SyncToken"], r["fase"] == "hecho"
+            if e["final"]:
+                e["abierto"] = False
     return reg
 
 
@@ -528,8 +542,12 @@ def escribir_cuenta(d, actual, cambios, nota=lambda r: None):
 
 
 def nombre_de(r, tipo):
+    """Nombre sin el « (deleted)» que QBO añade a lo inactivo. En un registro activo el nombre se
+    toma literal (puede terminar en « (deleted)» de verdad)."""
     n = r.get("DisplayName" if tipo == "Customer" else "Name", "")
-    return n[:-len(" (deleted)")] if n.endswith(" (deleted)") else n
+    if not r.get("Active", True) and n.endswith(" (deleted)"):
+        return n[:-len(" (deleted)")]
+    return n
 
 
 def comprobar(r, tipo, esperado):
@@ -625,7 +643,12 @@ def preparar_revertir(plan, datos, reg):
         elif not comprobar(a, k[0], p["antes"]):
             iguales += 1
         elif r["token"] is not None and r["token"] == a["SyncToken"]:
-            pasos.append({"tipo": k[0], "Id": k[1], "SyncToken": a["SyncToken"], "antes": p["antes"]})
+            # Estados que pudimos dejar: el «después», o a medias (nombre y número de uno de los dos
+            # extremos con el estado del otro, porque las cuentas van en dos escrituras).
+            if comprobar(a, k[0], p["despues"]) in ("", "estado") or comprobar(a, k[0], p["antes"]) == "estado":
+                pasos.append({"tipo": k[0], "Id": k[1], "SyncToken": a["SyncToken"], "antes": p["antes"]})
+            else:
+                conflictos.append(f"{k[0]} Id {k[1]} no está en ningún estado que la limpieza pudiera dejar")
         else:
             conflictos.append(f"{k[0]} Id {k[1]} cambió después de la limpieza (o su escritura quedó sin "
                               "respuesta): conciliar a mano")
@@ -684,12 +707,12 @@ def sembrar(d):
 
 def reusar(d, c):
     """Tras limpiar, intenta crear un cliente y una cuenta con el nombre y número originales."""
-    diarios = sorted(c.glob("diario-*.jsonl"))
+    diarios = [x for x in sorted(c.glob("diario-*.jsonl"))
+                if any(r["fase"] == "hecho" for r in leer_diario(x))]
     if not diarios:
-        raise qs.ErrorQBO("No hay diario de limpieza.", 2)
+        raise qs.ErrorQBO("No hay diario con pasos hechos.", 2)
     cli = cta = None
-    for linea in diarios[-1].read_text(encoding="utf-8").splitlines():
-        r = json.loads(linea)
+    for r in leer_diario(diarios[-1]):
         if r["fase"] != "va":
             continue
         if r["tipo"] == "Customer" and not cli:
@@ -702,7 +725,8 @@ def reusar(d, c):
                                               "AccountType": "Other Expense",
                                               "AccountSubType": "OtherMiscellaneousExpense"})):
         if not cuerpo:
-            print(f"  {tipo}: no hay registro limpiado con el que probar")
+            ok = False
+            print(f"  {tipo}: PRUEBA INCOMPLETA, no hay registro limpiado con el que probar")
             continue
         try:
             nuevo = d.post(tipo, cuerpo)
@@ -815,10 +839,16 @@ def main():
                         falla = "falta" if a is None else comprobar(a, x["tipo"], x["despues"])
                         if falla:
                             fallas.append(f"{x['tipo']} Id {x['Id']}: {falla} no es el aprobado")
-                    man = {(t_, i) for t_, filas in ult["manifiesto"].items() for i in filas}
+                    man = {(t_, i): tok for t_, filas in ult["manifiesto"].items() for i, tok in filas.items()}
+                    en_plan = {(x["tipo"], x["Id"]) for x in ult["pasos"]}
                     for k, a in act.items():
                         if k not in man and a.get("Active", True):
                             fallas.append(f"{k[0]} Id {k[1]} es nuevo y está activo")
+                        elif k in man and k not in en_plan and a["SyncToken"] != man[k]:
+                            fallas.append(f"{k[0]} Id {k[1]} (fuera del plan) cambió")
+                    op = ult["opciones"]
+                    opciones = dict(prefijo=op["prefijo"], revisado=set(op["revisado"]),
+                                    sin_numero=op["sin_numero"], borrar_datos=op["borrar_datos"])
                     for i in ult["conservadas"]:
                         if (act.get(("Account", i)) or {}).get("Active") is not True:
                             fallas.append(f"la cuenta conservada Id {i} falta o está inactiva")
@@ -833,6 +863,7 @@ def main():
             return 0
 
         if args.modo == "plan":
+            cerrojo = bloquear(c)
             medias = a_medias(c)
             if medias:
                 raise qs.ErrorQBO(f"Hay registros a medias de un plan anterior ({', '.join(medias)}): "
@@ -947,6 +978,11 @@ def main():
             if datos["realm_id"] != d.realm or "Customer" in datos["no_consultable"] \
                     or "Account" in datos["no_consultable"]:
                 raise qs.ErrorQBO("No se pudieron leer clientes y cuentas. No se hace nada.", 2)
+            if args.destino == "real":
+                tx = [k for k, v in datos["transacciones"].items() if v]
+                if tx or total_balance(datos) != 0 or set(datos["no_consultable"]) - set(plan["no_consultable"]):
+                    raise qs.ErrorQBO("La empresa ya tiene transacciones o saldos (o no se pudo comprobar): "
+                                      "revertir ahora es una conciliación aparte. No se hace nada.", 2)
             pasos, iguales, conflictos = preparar_revertir(plan, datos, registro(diarios_de(c, h), h))
             if conflictos:
                 for x in conflictos[:20]:

@@ -14,6 +14,10 @@ Cubre lo que pidieron las dos auditorías de Astra del PR #23:
   8. Cambio en una cuenta conservada (347) o cliente nuevo inactivo: cero POST.
   9. POST aceptado con respuesta perdida: reanudar y revertir piden conciliar a mano, cero POST.
  10. Registros a medias impiden un plan nuevo; --revisado sin fallo real se rechaza.
+ 11. Nombres con U+2028 o con « (deleted)» literal: aplicar y revertir devuelven el nombre EXACTO.
+ 12. Línea 'post' huérfana en el diario: para con cero POST.
+ 13. Transacción nueva: revertir real se niega. 347 cambiada después de aplicar: verificar falla.
+ 14. 'aplicar ensayo' con un último plan global se niega.
 
 Uso: python3 qbo/prueba_limpiar_simulada.py   (exit 0 = todo pasa)
 """
@@ -136,6 +140,11 @@ def comprobar(nombre, cond, salida=""):
         print("      " + salida.replace("\n", "\n      ")[:1500])
 
 
+def foto():
+    return {(t_, i): (x.get("DisplayName", x.get("Name")), x.get("AcctNum"), x["Active"])
+            for t_ in ("Customer", "Account") for i, x in EMPRESA.reg[t_].items()}
+
+
 def nueva_empresa():
     global EMPRESA
     EMPRESA = Falsa()
@@ -185,6 +194,9 @@ def main():
 
         # 5. Ciclo normal: tanda, todo, verificar, revertir
         nueva_empresa()
+        EMPRESA.reg["Customer"]["5"]["DisplayName"] = "Cliente\u2028raro\u0085"
+        EMPRESA.reg["Customer"]["6"]["DisplayName"] = "Cliente Norte (deleted)"  # activo, sufijo literal
+        inicial = foto()
         rc, s = correr("plan", "real", "--conservar", "347")
         h = huella_de(s)
         rc, s = correr("aplicar", "real", "--huella", h, "--tanda", "2")
@@ -207,6 +219,8 @@ def main():
             for t_ in ("Customer", "Account") for x in EMPRESA.reg[t_].values())
         nums = EMPRESA.reg["Account"]["101"].get("AcctNum") == "1101"
         comprobar("revertir: todo vuelve como antes (nombre, estado, número)", rc == 0 and todos and nums, s)
+        comprobar("revertir: nombres, números y estados EXACTOS por Id (U+2028 y « (deleted)» literal)",
+                  foto() == inicial, str({k: (v, foto().get(k)) for k, v in inicial.items() if foto().get(k) != v}))
 
         # 2. Caída entre las dos escrituras de una cuenta
         nueva_empresa()
@@ -251,7 +265,7 @@ def main():
         antes = EMPRESA.posts
         rc, s = correr("revertir", "real", "--huella", h)
         comprobar("diario con línea sobre la 347 (ajena al plan): para con cero POST",
-                  rc != 0 and EMPRESA.posts == antes and "no está en el plan" in s
+                  rc != 0 and EMPRESA.posts == antes
                   and EMPRESA.reg["Account"]["347"]["SyncToken"] == "0", s)
         dia.write_text("\n".join(json.dumps(f) for f in filas[:-1]) + "\n")
         antes = EMPRESA.posts
@@ -312,6 +326,40 @@ def main():
         le.CARPETA = Path(tmp) / "limpieza2"
         rc, s = correr("plan", "real", "--conservar", "347", "--revisado", "Invoice")
         comprobar("--revisado de algo que sí se consultó se rechaza", rc == 2, s)
+
+        # 12. Línea 'post' huérfana para un Id del plan no ejecutado
+        le.CARPETA = Path(tmp) / "limpieza3"
+        nueva_empresa()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--tanda", "1")
+        dia = sorted((le.CARPETA / "real").glob(f"diario-*-{h}.jsonl"))[-1]
+        filas = [json.loads(x) for x in dia.read_text().splitlines()]
+        filas.append(dict(filas[-1], tipo="Customer", Id="7", SyncToken="0", fase="post"))
+        dia.write_text("\n".join(json.dumps(f) for f in filas) + "\n")
+        antes = EMPRESA.posts
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("post huérfano en el diario: para con cero POST", rc != 0 and EMPRESA.posts == antes, s)
+        dia.write_text("\n".join(json.dumps(f) for f in filas[:-1]) + "\n")
+
+        # 13. Transacción nueva: revertir real se niega; 347 cambiada después: verificar falla
+        Falsa_tx = {"Invoice": [{"Id": "1"}]}
+        viejo = DestinoFalso.consultar
+        DestinoFalso.consultar = lambda self, ent, donde="": Falsa_tx.get(ent) or viejo(self, ent, donde)
+        antes = EMPRESA.posts
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("transacción nueva: revertir real se niega con cero POST", rc == 2 and EMPRESA.posts == antes, s)
+        DestinoFalso.consultar = viejo
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        EMPRESA.editar("Account", "347", Name="Renombrada después")
+        rc, s = correr("verificar", "real", "--huella", h)
+        comprobar("347 cambiada después de aplicar: verificar falla", rc == 1 and "347" in s, s)
+
+        # 14. 'aplicar ensayo' con un último plan global
+        nueva_empresa()
+        rc, s = correr("plan", "sandbox", "--conservar", "347")
+        rc, s = correr("aplicar", "ensayo")
+        comprobar("'aplicar ensayo' con plan global se niega, cero POST", rc == 2 and EMPRESA.posts == 0, s)
 
     print("\n" + ("TODO PASA" if not FALLOS else f"{len(FALLOS)} FALLAN"))
     return 0 if not FALLOS else 1
