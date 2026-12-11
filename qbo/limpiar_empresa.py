@@ -603,7 +603,9 @@ def main():
                 for linea in ruta.read_text(encoding="utf-8").splitlines():
                     r = json.loads(linea)
                     if r["fase"] == "va" and r["campo"] == "despues":
-                        hechos[(r["tipo"], r["Id"])] = r
+                        # El primer «antes» es el estado original; uno posterior puede ser de una
+                        # reanudación sobre un registro ya tocado (ensayo del 10 dic).
+                        hechos.setdefault((r["tipo"], r["Id"]), r)
             pasos = list(reversed(list(hechos.values())))  # padres antes que hijos al reactivar
             for x in pasos:
                 x["SyncToken"] = None
