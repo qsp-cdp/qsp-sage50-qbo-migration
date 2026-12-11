@@ -496,16 +496,21 @@ def reusar(d, c):
 def main():
     p = argparse.ArgumentParser(description="Limpieza de restos en una empresa de QuickBooks")
     p.add_argument("modo", choices=["inventario", "plan", "aplicar", "revertir", "verificar", "sembrar", "reusar"])
-    p.add_argument("destino", choices=["sandbox", "real"])
+    p.add_argument("destino", choices=["sandbox", "real", "ensayo"],
+                   help="'ensayo' = sandbox limitado a lo sembrado (atajo de --prefijo ensayo-)")
     p.add_argument("--conservar", default="", help="Ids de cuentas de sistema a conservar, separados por coma")
     p.add_argument("--tanda", type=int, default=0, help="con 'aplicar': solo N clientes y N//2+1 cuentas")
     p.add_argument("--prefijo", default="", help="solo sandbox: limpiar solo lo sembrado con este prefijo")
     p.add_argument("--revisado", default="", help="entidades no consultables revisadas a mano, separadas por coma")
+    p.add_argument("--ultimo", action="store_true", help="con 'revertir': solo el último diario")
     p.add_argument("--borrar-datos", action="store_true",
                    help="borrar también correo, teléfono, dirección y nombres de los clientes viejos")
     p.add_argument("--sin-numero", choices=["vaciar", "z"], default="vaciar",
                    help="cómo liberar el número de cuenta: vaciarlo o cambiarlo por Z<Id>")
     args = p.parse_args()
+    if args.destino == "ensayo":  # atajo para la consola del VPS, que parte las líneas largas
+        args.destino = "sandbox"
+        args.prefijo = args.prefijo or ENSAYO
     conservar = {x.strip() for x in args.conservar.split(",") if x.strip()}
     revisado = {x.strip() for x in args.revisado.split(",") if x.strip()}
     opciones = dict(prefijo=args.prefijo, revisado=revisado, sin_numero=args.sin_numero,
@@ -594,12 +599,16 @@ def main():
             diarios = sorted(c.glob("diario-*.jsonl"))
             if not diarios:
                 raise qs.ErrorQBO("No hay diarios que revertir.", 2)
+            if args.ultimo:
+                diarios = diarios[-1:]
             hechos = {}
             for ruta in diarios:
                 for linea in ruta.read_text(encoding="utf-8").splitlines():
                     r = json.loads(linea)
                     if r["fase"] == "va" and r["campo"] == "despues":
-                        hechos[(r["tipo"], r["Id"])] = r
+                        # El primer «antes» es el estado original; uno posterior puede ser de una
+                        # reanudación sobre un registro ya tocado (ensayo del 10 dic).
+                        hechos.setdefault((r["tipo"], r["Id"]), r)
             pasos = list(reversed(list(hechos.values())))  # padres antes que hijos al reactivar
             for x in pasos:
                 x["SyncToken"] = None

@@ -173,8 +173,8 @@ Procedimiento en `docs/limpieza-empresa-real.md`. Como `codex`, desde la raíz d
 ```bash
 python3 qbo/limpiar_empresa.py inventario sandbox
 python3 qbo/limpiar_empresa.py sembrar sandbox
-python3 qbo/limpiar_empresa.py plan sandbox --prefijo ensayo-HHMMSS-
-python3 qbo/limpiar_empresa.py plan sandbox --prefijo ensayo-HHMMSS-
+python3 qbo/limpiar_empresa.py plan ensayo
+python3 qbo/limpiar_empresa.py plan ensayo
 python3 qbo/limpiar_empresa.py aplicar sandbox --tanda 5
 python3 qbo/limpiar_empresa.py aplicar sandbox
 python3 qbo/limpiar_empresa.py reusar sandbox
