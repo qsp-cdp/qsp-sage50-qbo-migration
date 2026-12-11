@@ -492,10 +492,25 @@ def reusar(d, c):
     return ok
 
 
+def mostrar_sistema(c):
+    """Cuentas de los subtipos de sistema del último inventario, para elegir cuál se conserva."""
+    datos = json.loads(ultimo(c, "inventario-*.json").read_text(encoding="utf-8"))
+    cuentas = datos["listas"].get("Account", [])
+    for sub in sorted(SUBTIPOS_SISTEMA):
+        filas = [a for a in cuentas if a.get("AccountSubType") == sub]
+        print(f"{sub}: {len(filas) or 'NINGUNA'}")
+        for a in sorted(filas, key=lambda a: int(a["Id"])):
+            creada = (a.get("MetaData") or {}).get("CreateTime", "")[:10]
+            print(f"  Id {a['Id']:>5} · {a.get('AcctNum') or '-':>6} · {a['Name'][:40]:40} · "
+                  f"creada {creada} · {'activa' if a.get('Active', True) else 'inactiva'}")
+    return 0
+
+
 # ---------------------------------------------------------------------------
 def main():
     p = argparse.ArgumentParser(description="Limpieza de restos en una empresa de QuickBooks")
-    p.add_argument("modo", choices=["inventario", "plan", "aplicar", "revertir", "verificar", "sembrar", "reusar"])
+    p.add_argument("modo", choices=["inventario", "plan", "aplicar", "revertir", "verificar", "sembrar", "reusar",
+                                     "sistema"])
     p.add_argument("destino", choices=["sandbox", "real", "ensayo"],
                    help="'ensayo' = sandbox limitado a lo sembrado (atajo de --prefijo ensayo-)")
     p.add_argument("--conservar", default="", help="Ids de cuentas de sistema a conservar, separados por coma")
@@ -520,6 +535,8 @@ def main():
             raise qs.ErrorQBO(f"--prefijo solo vale en el sandbox y empezando por «{ENSAYO}».", 2)
         if args.modo in ("aplicar", "revertir", "sembrar", "reusar") and args.destino == "real":
             raise qs.ErrorQBO("Escribir en la empresa real no está habilitado en este script. No se hace nada.", 2)
+        if args.modo == "sistema":  # solo lee el último inventario guardado; no llama a la API
+            return mostrar_sistema(carpeta(args.destino))
         d = Destino(args.destino)
         c = carpeta(args.destino)
         sello = time.strftime("%Y%m%d-%H%M%S")
