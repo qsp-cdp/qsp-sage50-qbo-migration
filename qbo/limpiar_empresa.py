@@ -654,6 +654,8 @@ def preparar_revertir(plan, datos, reg):
             permitidos = [p["despues"], {**p["despues"], "Active": True}, {**p["antes"], "Active": True}]
             if k[0] == "Account":  # QBO renombró pero no liberó el número (se paró antes de desactivar)
                 permitidos.append({**p["despues"], "AcctNum": p["antes"].get("AcctNum"), "Active": True})
+                if r["campo"] == "antes" and not r["final"]:  # reversión cortada: nombre ya devuelto, número no
+                    permitidos.append({**p["antes"], "AcctNum": p["despues"].get("AcctNum"), "Active": True})
             if any(not comprobar(a, k[0], e) for e in permitidos):
                 pasos.append({"tipo": k[0], "Id": k[1], "SyncToken": a["SyncToken"], "antes": p["antes"]})
             else:
@@ -995,7 +997,7 @@ def main():
                     or "Account" in datos["no_consultable"]:
                 raise qs.ErrorQBO("No se pudieron leer clientes y cuentas. No se hace nada.", 2)
             if args.destino == "real":
-                sin_ver = [e for e in plan["no_consultable"] if e in TRANSACCIONES and e not in revisado]
+                sin_ver = [e for e in datos["no_consultable"] if e in TRANSACCIONES and e not in revisado]
                 if sin_ver:
                     raise qs.ErrorQBO(f"La API no deja consultar {', '.join(sin_ver)}: revisarlas HOY en pantalla "
                                       f"y repetir con --revisado {','.join(sin_ver)}. No se hace nada.", 2)

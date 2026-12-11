@@ -401,6 +401,23 @@ def main():
         rc, s = correr("revertir", "real", "--huella", h)
         comprobar("última línea dañada con LF: revertir se detiene", rc == 2 and "dañada" in s, s)
 
+        # 17. Reversión en que QBO no vacía el número Z<Id> (cuenta originalmente sin número)
+        le.CARPETA = Path(tmp) / "limpieza6"
+        nueva_empresa()
+        EMPRESA.reg["Account"]["102"].pop("AcctNum")
+        rc, s = correr("plan", "real", "--conservar", "347", "--sin-numero", "z")
+        h = huella_de(s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        EMPRESA.ignorar_numero = "102"
+        rc, s = correr("revertir", "real", "--huella", h)
+        parada = rc == 1
+        EMPRESA.ignorar_numero = None
+        rc, s = correr("revertir", "real", "--huella", h)
+        c102 = EMPRESA.reg["Account"]["102"]
+        comprobar("reversión con número Z sin vaciar: para y el segundo intento la termina",
+                  parada and rc == 0 and c102["Name"] == "Otros" and not c102.get("AcctNum")
+                  and c102["Active"] is True, s)
+
     print("\n" + ("TODO PASA" if not FALLOS else f"{len(FALLOS)} FALLAN"))
     return 0 if not FALLOS else 1
 
