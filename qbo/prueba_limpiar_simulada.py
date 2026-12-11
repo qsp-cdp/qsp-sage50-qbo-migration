@@ -3,12 +3,17 @@
 """
 prueba_limpiar_simulada.py · Pruebas de limpiar_empresa.py contra una API simulada (sin red)
 
-Cubre lo que pidió la auditoría de Astra del PR #23:
-  1. Si cambia el ÚLTIMO registro del plan, 'aplicar' no hace ningún POST.
+Cubre lo que pidieron las dos auditorías de Astra del PR #23:
+  1. Si cambia el ÚLTIMO registro del plan (fuera de la tanda), 'aplicar --tanda 1' no hace ningún POST.
   2. Caída entre las dos escrituras de una cuenta: reanudar se niega; 'revertir' la deshace.
   3. Edición humana después de la limpieza: 'revertir' para sin escribir nada.
   4. Huella falsa, plan alterado, falta --tanda/--todo, opciones al aplicar, escritura fuera del plan.
-  5. Ciclo normal: tanda, todo, verificar y revertir.
+  5. Ciclo normal: tanda, todo, verificar --huella y revertir.
+  6. Diario alterado (otro «antes» o una cuenta conservada): revertir usa el plan, cero POST ajenos.
+  7. Reversión interrumpida en una cuenta que estaba inactiva: se reanuda y termina.
+  8. Cambio en una cuenta conservada (347) o cliente nuevo inactivo: cero POST.
+  9. POST aceptado con respuesta perdida: reanudar y revertir piden conciliar a mano, cero POST.
+ 10. Registros a medias impiden un plan nuevo; --revisado sin fallo real se rechaza.
 
 Uso: python3 qbo/prueba_limpiar_simulada.py   (exit 0 = todo pasa)
 """
@@ -39,12 +44,15 @@ class Falsa:
         cuentas = [("100", "Banco", "Bank", "Checking"), ("101", "Gastos", "Expense", "OtherMiscellaneousExpense"),
                    ("102", "Otros", "Expense", "OtherMiscellaneousExpense"),
                    ("347", "Activo de inventario", "Other Current Asset", "Inventory"),
-                   ("334", "Inventario", "Other Current Asset", "Inventory")]
+                   ("334", "Inventario", "Other Current Asset", "Inventory"),
+                   ("200", "Vieja inactiva", "Expense", "OtherMiscellaneousExpense")]
         for i, n, ty, sub in cuentas:
-            self.reg["Account"][i] = {"Id": i, "SyncToken": "0", "Name": n, "AcctNum": "1" + i, "Active": True,
+            self.reg["Account"][i] = {"Id": i, "SyncToken": "0", "Name": n, "AcctNum": "1" + i, "Active": i != "200",
                                       "AccountType": ty, "AccountSubType": sub, "CurrentBalance": 0}
+        self.reg["Account"]["200"]["Name"] += " (deleted)"
         self.posts = 0
         self.caer_en = None  # (tipo, Id, n.º de POST de ese registro) para simular una caída
+        self.perder_en = None  # igual, pero QBO SÍ aplica el cambio y se pierde la respuesta
 
     def post(self, ruta, cuerpo):
         tipo = {"customer": "Customer", "account": "Account"}[ruta]
@@ -58,7 +66,7 @@ class Falsa:
         if self.caer_en == (tipo, cuerpo["Id"], r["_n"]):
             e = qs.ErrorQBO("HTTP 500 simulado"); e.status = 500
             raise e
-        nuevo = {k: v for k, v in cuerpo.items() if k != "sparse"}
+        nuevo = {k: v for k, v in cuerpo.items() if k not in ("sparse", "_n")}
         if not cuerpo.get("sparse"):
             r = {k: v for k, v in r.items() if k in ("_n", "CurrentBalance", "Balance")}
         r.update(nuevo)
@@ -66,6 +74,9 @@ class Falsa:
         if tipo == "Account" and r.get("Active") is False and "Name" in r and not r["Name"].endswith(" (deleted)"):
             r["Name"] += " (deleted)"
         self.reg[tipo][cuerpo["Id"]] = r
+        if self.perder_en == (tipo, cuerpo["Id"], r["_n"]):
+            e = qs.ErrorQBO("tiempo de espera agotado"); e.status = None
+            raise e
         return {tipo: copy.deepcopy(r)}
 
     def editar(self, tipo, id_, **campos):  # una persona toca un registro en pantalla
@@ -87,7 +98,7 @@ class DestinoFalso(le.Destino):
             tipo = tipo.capitalize()
             return {tipo: copy.deepcopy(EMPRESA.reg[tipo][id_])}
         if ruta.startswith("reports/"):
-            return {"Rows": {"Row": []}}
+            return {"Header": {}, "Rows": {"Row": []}}
         return {}
 
     def consultar(self, entidad, donde=""):
@@ -166,9 +177,11 @@ def main():
         nueva_empresa()
         rc, s = correr("plan", "real", "--conservar", "347")
         h = huella_de(s)
-        EMPRESA.editar("Account", "101", Name="Gastos editado")  # 101 va al final (cuentas después)
-        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
-        comprobar("último registro cambiado: cero POST", rc != 0 and EMPRESA.posts == 0, s)
+        plan = json.loads(sorted((le.CARPETA / "real").glob("plan-*.json"))[-1].read_text())
+        ultimo_paso = plan["pasos"][-1]
+        EMPRESA.editar(ultimo_paso["tipo"], ultimo_paso["Id"], Name="Editado")
+        rc, s = correr("aplicar", "real", "--huella", h, "--tanda", "1")
+        comprobar("último paso cambiado, fuera de la tanda: cero POST", rc != 0 and EMPRESA.posts == 0, s)
 
         # 5. Ciclo normal: tanda, todo, verificar, revertir
         nueva_empresa()
@@ -179,13 +192,19 @@ def main():
         rc, s = correr("aplicar", "real", "--huella", h, "--todo")
         comprobar("todo: reanuda sin repetir lo hecho", rc == 0 and "ya hechos 4" in s, s)
         rc, s = correr("verificar", "real")
-        comprobar("verificar real: 0 activos y 347 conservada", rc == 0, s)
+        comprobar("verificar real sin --huella se niega", rc == 2, s)
+        rc, s = correr("verificar", "real", "--huella", h)
+        comprobar("verificar real --huella: todo como lo aprobado", rc == 0, s)
         comprobar("347 intacta y 334 (inventario repetido) limpia",
                   EMPRESA.reg["Account"]["347"]["SyncToken"] == "0"
                   and EMPRESA.reg["Account"]["334"]["Active"] is False)
         rc, s = correr("revertir", "real", "--huella", h)
         todos = all(x["Active"] and not x.get("DisplayName", x.get("Name", "")).startswith("zz-viejo")
                     for t_ in ("Customer", "Account") for x in EMPRESA.reg[t_].values())
+        todos = all(x["Active"] == (x["Id"] != "200") for t_ in ("Customer", "Account")
+                    for x in EMPRESA.reg[t_].values()) and not any(
+            x.get("DisplayName", x.get("Name", "")).startswith("zz-viejo")
+            for t_ in ("Customer", "Account") for x in EMPRESA.reg[t_].values())
         nums = EMPRESA.reg["Account"]["101"].get("AcctNum") == "1101"
         comprobar("revertir: todo vuelve como antes (nombre, estado, número)", rc == 0 and todos and nums, s)
 
@@ -215,6 +234,84 @@ def main():
         antes = EMPRESA.posts
         rc, s = correr("revertir", "real", "--huella", h)
         comprobar("edición humana: revertir para con cero POST", rc != 0 and EMPRESA.posts == antes, s)
+
+        # 6. Diario alterado: otro «antes» y una línea sobre la 347
+        nueva_empresa()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--tanda", "1")
+        dia = sorted((le.CARPETA / "real").glob(f"diario-*-{h}.jsonl"))[-1]
+        dia.chmod(0o600)
+        filas = [json.loads(x) for x in dia.read_text().splitlines()]
+        for f in filas:
+            if f["fase"] == "va":
+                f["antes"]["DisplayName"] = "Nombre inventado"
+        filas.append(dict(filas[-1], tipo="Account", Id="347", SyncToken="0", fase="post"))
+        dia.write_text("\n".join(json.dumps(f) for f in filas) + "\n")
+        antes = EMPRESA.posts
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("diario con línea sobre la 347 (ajena al plan): para con cero POST",
+                  rc != 0 and EMPRESA.posts == antes and "no está en el plan" in s
+                  and EMPRESA.reg["Account"]["347"]["SyncToken"] == "0", s)
+        dia.write_text("\n".join(json.dumps(f) for f in filas[:-1]) + "\n")
+        antes = EMPRESA.posts
+        rc, s = correr("revertir", "real", "--huella", h)
+        nombres = {x["DisplayName"] for x in EMPRESA.reg["Customer"].values()}
+        comprobar("diario con «antes» inventado: revertir usa el del plan",
+                  rc == 0 and EMPRESA.posts > antes and "Nombre inventado" not in nombres
+                  and "Cliente 1" in nombres, s)
+
+        # 7. Reversión interrumpida en una cuenta que estaba inactiva (200)
+        nueva_empresa()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        n200 = EMPRESA.reg["Account"]["200"]["_n"]
+        EMPRESA.caer_en = ("Account", "200", n200 + 2)  # revertir: renombra y falla al desactivar
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("reversión interrumpida: para", rc == 1, s)
+        EMPRESA.caer_en = None
+        rc, s = correr("revertir", "real", "--huella", h)
+        a200 = EMPRESA.reg["Account"]["200"]
+        comprobar("reversión reanudada: termina y la 200 vuelve inactiva con su nombre",
+                  rc == 0 and a200["Active"] is False and a200["Name"].startswith("Vieja inactiva"), s)
+
+        # 8. Cambio en la 347 o cliente nuevo inactivo entre plan y tanda
+        nueva_empresa()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        EMPRESA.editar("Account", "347", Name="Inventario renombrado")
+        rc, s = correr("aplicar", "real", "--huella", h, "--tanda", "1")
+        comprobar("347 cambiada: cero POST", rc != 0 and EMPRESA.posts == 0, s)
+        nueva_empresa()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        EMPRESA.reg["Customer"]["99"] = {"Id": "99", "SyncToken": "0", "DisplayName": "zz-viejo-99",
+                                         "Active": False, "Balance": 0}
+        rc, s = correr("aplicar", "real", "--huella", h, "--tanda", "1")
+        comprobar("cliente nuevo inactivo: cero POST", rc != 0 and EMPRESA.posts == 0, s)
+
+        # 9. POST aceptado con respuesta perdida
+        nueva_empresa()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        EMPRESA.perder_en = ("Customer", "2", 1)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        EMPRESA.perder_en = None
+        antes = EMPRESA.posts
+        rc2, s2 = correr("aplicar", "real", "--huella", h, "--todo")
+        comprobar("respuesta perdida: reanudar pide conciliar, cero POST", rc2 != 0 and EMPRESA.posts == antes, s2)
+        rc3, s3 = correr("revertir", "real", "--huella", h)
+        comprobar("respuesta perdida: revertir pide conciliar, cero POST",
+                  rc3 != 0 and EMPRESA.posts == antes and "conciliar a mano" in s3, s3)
+
+        # 10. Registros a medias impiden un plan nuevo; --revisado sin fallo real
+        rc, s = correr("plan", "real", "--conservar", "347")
+        comprobar("plan nuevo con registros a medias se niega", rc == 2 and "a medias" in s, s)
+        nueva_empresa()
+        le.CARPETA = Path(tmp) / "limpieza2"
+        rc, s = correr("plan", "real", "--conservar", "347", "--revisado", "Invoice")
+        comprobar("--revisado de algo que sí se consultó se rechaza", rc == 2, s)
 
     print("\n" + ("TODO PASA" if not FALLOS else f"{len(FALLOS)} FALLAN"))
     return 0 if not FALLOS else 1

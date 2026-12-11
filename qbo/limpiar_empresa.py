@@ -119,9 +119,7 @@ class Destino:
     def post(self, ruta, cuerpo):
         """Escribe (sandbox, o real solo en self.permitidos). Ante HTTP 429 espera 5, 15 y 45 s antes de rendirse."""
         if self.nombre == "real":
-            clave = ({"customer": "Customer", "account": "Account"}.get(ruta), str(cuerpo.get("Id")))
-            if clave not in self.permitidos:
-                raise qs.ErrorQBO(f"Escritura no autorizada en la real ({ruta} Id {cuerpo.get('Id')}).", 2)
+            self.autorizado(ruta, cuerpo)
         for espera in (5, 15, 45, None):
             try:
                 return self._post(ruta, cuerpo)
@@ -149,9 +147,17 @@ class Destino:
                     continue
                 raise
 
+    def autorizado(self, ruta, cuerpo):
+        clave = ({"customer": "Customer", "account": "Account"}.get(ruta), str(cuerpo.get("Id")))
+        if clave not in self.permitidos:
+            raise qs.ErrorQBO(f"Escritura no autorizada en la real ({ruta} Id {cuerpo.get('Id')}).", 2)
+        if ruta == "customer" and not cuerpo.get("sparse"):
+            raise qs.ErrorQBO("En la real los clientes solo se escriben en modo sparse (sin borrar datos).", 2)
+
     def _post_real(self, ruta, cuerpo):
-        """Escritura en la empresa real: solo clientes y cuentas del plan o diario validado."""
+        """Escritura en la empresa real: solo clientes y cuentas del plan validado."""
         import urllib.request
+        self.autorizado(ruta, cuerpo)
         qp = self.qp
         url = (f"{qp.API_BASE}/v3/company/{qp.REALM_REAL}/{ruta}?"
                + urllib.parse.urlencode({"minorversion": MINOR}))
@@ -181,7 +187,10 @@ class Destino:
         filas, inicio = [], 1
         while True:
             q = f"select * from {entidad} {donde} startposition {inicio} maxresults 1000".replace("  ", " ")
-            lote = self.get("query", query=q).get("QueryResponse", {}).get(entidad, [])
+            resp = self.get("query", query=q)
+            if "QueryResponse" not in resp:  # vacía legítima = {"QueryResponse": {}}; ausente = error
+                raise qs.ErrorQBO(f"Respuesta de {entidad} sin QueryResponse")
+            lote = resp["QueryResponse"].get(entidad, [])
             filas += lote
             if len(lote) < 1000:
                 return filas
@@ -202,7 +211,17 @@ def carpeta(destino):
 def abrir_privado(ruta):
     """Crea un archivo nuevo con permisos 600 (falla si ya existe)."""
     fd = os.open(ruta, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    sync_dir(Path(ruta).parent)
     return os.fdopen(fd, "w", encoding="utf-8")
+
+
+def sync_dir(c):
+    """fsync de la carpeta: que la entrada del archivo nuevo o renombrado sobreviva a un corte."""
+    fd = os.open(c, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def guardar(ruta, datos):
@@ -256,8 +275,8 @@ def inventario(d):
 def total_balance(datos):
     """Suma de valores absolutos de la columna de importes del balance de comprobación."""
     rep = datos.get("balance_comprobacion")
-    if not rep:
-        return None
+    if not rep or "Rows" not in rep or "Header" not in rep:
+        return None  # sin informe reconocible no hay evidencia de saldo cero
     total, desconocido = 0.0, []
 
     def recorrer(filas):
@@ -425,20 +444,41 @@ def leer_diario(ruta):
     return filas
 
 
-def registro(rutas):
-    """Por registro: primer paso 'va' (con su estado original), último SyncToken que escribimos
-    y si terminó ('hecho')."""
-    reg = {}
+def registro(rutas, h):
+    """Une diarios de aplicación y de reversión de la huella h, en orden de tiempo. Por registro:
+    último SyncToken que escribimos, dirección del último paso ('despues' o 'antes') y si terminó.
+    Una línea de otra huella o de un tipo desconocido detiene todo."""
+    filas = []
     for ruta in rutas:
         for r in leer_diario(ruta):
-            k = (r.get("tipo"), r.get("Id"))
-            e = reg.setdefault(k, {"va": None, "token": None, "final": False})
-            if r["fase"] == "va" and e["va"] is None:
-                e["va"] = r
-            elif r["fase"] in ("post", "hecho", "difiere"):
-                e["token"] = r["SyncToken"]
-                e["final"] = r["fase"] == "hecho"
+            if r.get("huella") != h or r.get("tipo") not in ("Customer", "Account") \
+                    or r.get("fase") not in ("va", "post", "hecho", "difiere"):
+                raise qs.ErrorQBO(f"{ruta.name}: línea ajena al plan {h}. Revisarlo a mano.", 2)
+            filas.append(r)
+    filas.sort(key=lambda r: r["t"])
+    reg = {}
+    for r in filas:
+        e = reg.setdefault((r["tipo"], r["Id"]), {"token": None, "final": False, "campo": None})
+        if r["fase"] == "va":
+            e["campo"], e["final"] = r["campo"], False
+        else:
+            e["token"], e["final"] = r["SyncToken"], r["fase"] == "hecho"
     return reg
+
+
+def diarios_de(c, h):
+    return sorted(c.glob(f"diario-*-{h}.jsonl")) + sorted(c.glob(f"reversion-*-{h}.jsonl"))
+
+
+def plan_por_huella(c, h):
+    """Busca el plan con esa huella y comprueba que el archivo no fue alterado."""
+    for ruta in sorted(c.glob("plan-*.json"), reverse=True):
+        plan = json.loads(ruta.read_text(encoding="utf-8"))
+        if plan.get("huella") == h:
+            if "manifiesto" not in plan or huella(plan) != h:
+                raise qs.ErrorQBO(f"{ruta.name} no cuadra con su huella o es de una versión anterior.", 2)
+            return plan
+    raise qs.ErrorQBO(f"No hay plan con huella {h}.", 2)
 
 
 # ---------------------------------------------------------------------------
@@ -451,6 +491,8 @@ def leer_uno(d, tipo, id_):
 def escribir(d, tipo, actual, cambios, nota=lambda r: None):
     """nota(registro) se llama tras cada POST aceptado, para dejar el SyncToken en el diario."""
     if tipo == "Customer" and cambios.get("_borrar"):
+        if d.nombre == "real":
+            raise qs.ErrorQBO("Borrar datos de clientes no está permitido en la real.", 2)
         # Actualización completa sin los campos de contacto: QBO los vacía.
         cuerpo = {k: v for k, v in actual.items() if k not in SOLO_LECTURA and k not in CONTACTO}
         cuerpo.update({k: v for k, v in cambios.items() if k != "_borrar"})
@@ -534,12 +576,23 @@ def preparar_aplicar(plan, datos, reg):
     terminó y nadie lo tocó después. Cualquier otra cosa es conflicto y no se escribe nada."""
     act = actuales(datos)
     pendientes, hechos, conflictos = [], 0, []
+    en_plan = {(p["tipo"], p["Id"]) for p in plan["pasos"]}
+    man = {(t_, i): tok for t_, filas in plan["manifiesto"].items() for i, tok in filas.items()}
+    for k, a in act.items():  # todo lo que no está en el plan debe seguir idéntico (incluidas 347, 315...)
+        if k not in man:
+            conflictos.append(f"{k[0]} Id {k[1]} es nuevo desde el plan")
+        elif k not in en_plan and a["SyncToken"] != man[k]:
+            conflictos.append(f"{k[0]} Id {k[1]} (fuera del plan) cambió desde el plan")
+    for k in man.keys() - act.keys():
+        conflictos.append(f"{k[0]} Id {k[1]} ya no existe")
+    for k in reg.keys() - en_plan:
+        conflictos.append(f"el diario menciona {k[0]} Id {k[1]}, que no está en el plan")
     for p in plan["pasos"]:
         k = (p["tipo"], p["Id"])
         a, r = act.get(k), reg.get(k)
         if a is None:
             conflictos.append(f"{p['tipo']} Id {p['Id']} ya no existe")
-        elif r and r["final"] and r["token"] == a["SyncToken"]:
+        elif r and r["final"] and r["campo"] == "despues" and r["token"] == a["SyncToken"]:
             falla = comprobar(a, p["tipo"], p["despues"])
             if falla:
                 conflictos.append(f"{p['tipo']} Id {p['Id']} figura hecho pero el {falla} no cuadra")
@@ -553,24 +606,29 @@ def preparar_aplicar(plan, datos, reg):
     return pendientes, hechos, conflictos
 
 
-def preparar_revertir(datos, reg):
-    """Para cada registro del diario: ya como antes (se salta), sigue como lo dejamos (SyncToken igual
-    al último que escribimos: se revierte) o lo cambió otra persona (conflicto: no se escribe nada)."""
+def preparar_revertir(plan, datos, reg):
+    """Qué y a qué estado se revierte sale del PLAN (Id, tipo y «antes» aprobados); del diario solo
+    sale el último SyncToken que escribimos. Por registro: ya como antes (se salta), sigue como lo
+    dejamos (se revierte, aunque esté a medias en una dirección u otra) o lo cambió otra persona
+    (conflicto: no se escribe nada)."""
     act = actuales(datos)
     pasos, iguales, conflictos = [], 0, []
-    for k, r in reg.items():
-        if not r["va"] or r["va"].get("campo") != "despues":
-            continue
-        a = act.get(k)
-        antes = r["va"]["antes"]
+    for k in reg.keys() - {(p["tipo"], p["Id"]) for p in plan["pasos"]}:
+        conflictos.append(f"el diario menciona {k[0]} Id {k[1]}, que no está en el plan")
+    for p in plan["pasos"]:
+        k = (p["tipo"], p["Id"])
+        r, a = reg.get(k), act.get(k)
+        if not r:
+            continue  # este plan nunca lo tocó
         if a is None:
             conflictos.append(f"{k[0]} Id {k[1]} ya no existe")
-        elif not comprobar(a, k[0], antes):
+        elif not comprobar(a, k[0], p["antes"]):
             iguales += 1
         elif r["token"] is not None and r["token"] == a["SyncToken"]:
-            pasos.append({"tipo": k[0], "Id": k[1], "SyncToken": a["SyncToken"], "antes": antes})
+            pasos.append({"tipo": k[0], "Id": k[1], "SyncToken": a["SyncToken"], "antes": p["antes"]})
         else:
-            conflictos.append(f"{k[0]} Id {k[1]} cambió después de la limpieza (o su escritura quedó sin respuesta)")
+            conflictos.append(f"{k[0]} Id {k[1]} cambió después de la limpieza (o su escritura quedó sin "
+                              "respuesta): conciliar a mano")
     pasos.reverse()  # padres antes que hijos al reactivar
     return pasos, iguales, conflictos
 
@@ -671,6 +729,13 @@ def mostrar_sistema(c):
 
 
 # ---------------------------------------------------------------------------
+def a_medias(c):
+    """Huellas con algún registro cuyo último paso no terminó (diarios sin revertir)."""
+    huellas = {r.stem.rsplit("-", 1)[-1] for r in c.glob("diario-*-*.jsonl")}
+    huellas = {h for h in huellas if len(h) == 12 and all(ch in "0123456789abcdef" for ch in h)}
+    return sorted(h for h in huellas if any(not e["final"] for e in registro(diarios_de(c, h), h).values()))
+
+
 def positivo(texto):
     n = int(texto)
     if n <= 0:
@@ -741,14 +806,24 @@ def main():
                               and mio(x["DisplayName"]))
                 act_cta = [x for x in datos["listas"].get("Account", []) if x.get("Active", True) and mio(x["Name"])]
                 fallas = []
-                planes = sorted(c.glob("plan-*.json"))
-                if planes:  # el último plan dice qué cuentas debían quedar
-                    ult = json.loads(planes[-1].read_text(encoding="utf-8"))
-                    conservar = conservar or set(ult.get("conservar", []))
-                    cuentas = {x["Id"]: x for x in datos["listas"].get("Account", [])}
-                    for i in ult.get("conservadas", []):
-                        if i not in cuentas or not cuentas[i].get("Active", True):
+                if args.huella:  # contra el plan aplicado: cada paso con su «después» y nada nuevo activo
+                    ult = plan_por_huella(c, args.huella)
+                    conservar = conservar or set(ult["conservar"])
+                    act = actuales(datos)
+                    for x in ult["pasos"]:
+                        a = act.get((x["tipo"], x["Id"]))
+                        falla = "falta" if a is None else comprobar(a, x["tipo"], x["despues"])
+                        if falla:
+                            fallas.append(f"{x['tipo']} Id {x['Id']}: {falla} no es el aprobado")
+                    man = {(t_, i) for t_, filas in ult["manifiesto"].items() for i in filas}
+                    for k, a in act.items():
+                        if k not in man and a.get("Active", True):
+                            fallas.append(f"{k[0]} Id {k[1]} es nuevo y está activo")
+                    for i in ult["conservadas"]:
+                        if (act.get(("Account", i)) or {}).get("Active") is not True:
                             fallas.append(f"la cuenta conservada Id {i} falta o está inactiva")
+                elif args.destino == "real":
+                    raise qs.ErrorQBO("En la real 'verificar' necesita --huella del plan aplicado.", 2)
                 plan = planear(datos, conservar, **opciones)
                 print(f"Clientes activos: {act_cli} · Cuentas activas: {len(act_cta)} "
                       f"(conservadas de sistema: {len(plan['conservadas'])}) · Pasos pendientes: {len(plan['pasos'])}")
@@ -758,10 +833,22 @@ def main():
             return 0
 
         if args.modo == "plan":
+            medias = a_medias(c)
+            if medias:
+                raise qs.ErrorQBO(f"Hay registros a medias de un plan anterior ({', '.join(medias)}): "
+                                  "terminar o revertir ese plan antes de hacer otro.", 2)
             datos = inventario(d)
             guardar(c / f"inventario-{sello}.json", datos)
+            sobran = revisado - set(datos["no_consultable"])
+            if sobran:
+                raise qs.ErrorQBO(f"--revisado {', '.join(sorted(sobran))}: esas entidades sí se pudieron "
+                                  "consultar; quitarlas.", 2)
             plan = planear(datos, conservar, **opciones)
             plan["creado_utc"] = int(time.time())
+            plan["id"] = sello  # dos planes iguales nunca comparten huella ni diarios
+            plan["no_consultable"] = sorted(datos["no_consultable"])
+            plan["manifiesto"] = {t_: {x["Id"]: x["SyncToken"] for x in datos["listas"].get(t_, [])}
+                                  for t_ in ("Customer", "Account")}
             plan["conservar"] = sorted(conservar)
             plan["opciones"] = {"prefijo": args.prefijo, "revisado": sorted(revisado),
                                 "sin_numero": args.sin_numero, "borrar_datos": args.borrar_datos}
@@ -784,7 +871,7 @@ def main():
             cerrojo = bloquear(c)
             ruta_plan = ultimo(c, "plan-*.json")
             plan = json.loads(ruta_plan.read_text(encoding="utf-8"))
-            if "opciones" not in plan or "creado_utc" not in plan:
+            if "manifiesto" not in plan or "opciones" not in plan:
                 raise qs.ErrorQBO("Plan de una versión anterior del script. Repite 'plan'.", 2)
             if huella(plan) != plan.get("huella"):
                 raise qs.ErrorQBO("El archivo del plan no coincide con su huella. Repite 'plan'.", 2)
@@ -798,8 +885,12 @@ def main():
             if args.destino == "real" and not 0 <= edad < 24 * 3600:
                 raise qs.ErrorQBO("El plan tiene más de 24 horas (o fecha futura). Repite 'plan real'.", 2)
             op = plan["opciones"]
+            if args.prefijo and args.prefijo != op["prefijo"]:
+                raise qs.ErrorQBO(f"El último plan no es del ensayo «{args.prefijo}». No se hace nada.", 2)
             conservar = set(plan["conservar"])
             datos = inventario(d)
+            if sorted(datos["no_consultable"]) != plan["no_consultable"]:
+                raise qs.ErrorQBO("Lo que la API no deja consultar cambió desde el plan. Repite 'plan'.")
             ahora = planear(datos, conservar, prefijo=op["prefijo"], revisado=set(op["revisado"]),
                             sin_numero=op["sin_numero"], borrar_datos=op["borrar_datos"])
             if ahora["bloqueos"]:
@@ -809,7 +900,7 @@ def main():
             nuevos = {(x["tipo"], x["Id"]) for x in ahora["pasos"]} - {(x["tipo"], x["Id"]) for x in plan["pasos"]}
             if nuevos:
                 raise qs.ErrorQBO(f"Hay {len(nuevos)} registros nuevos que el plan no tiene. Repite 'plan'.")
-            reg = registro(sorted(c.glob(f"diario-*-{plan['huella']}.jsonl")))
+            reg = registro(diarios_de(c, plan["huella"]), plan["huella"])
             pasos, ya, conflictos = preparar_aplicar(plan, datos, reg)
             if conflictos:
                 for x in conflictos[:20]:
@@ -828,7 +919,8 @@ def main():
                 n = ejecutar(d, pasos, diario, "despues")
             except qs.ErrorQBO as e:
                 print(f"ERROR: {e}", file=sys.stderr)
-                print(f"Parado. Lo hecho está en {diario.ruta}; 'revertir' con la misma huella lo deshace.")
+                print(f"Parado. Lo hecho está en {diario.ruta}. 'revertir --huella {plan['huella']}' lo deshace; "
+                      "si la última escritura quedó sin respuesta, ese registro se concilia a mano.")
                 return 1
             finally:
                 diario.cerrar()
@@ -845,6 +937,9 @@ def main():
                 h = ult[-1].stem.rsplit("-", 1)[-1]
             if len(h) != 12 or any(ch not in "0123456789abcdef" for ch in h):
                 raise qs.ErrorQBO("Huella no válida (12 caracteres hexadecimales).", 2)
+            plan = plan_por_huella(c, h)
+            if plan["realm_id"] != d.realm:
+                raise qs.ErrorQBO("El plan es de otra empresa. No se hace nada.", 2)
             diarios = sorted(c.glob(f"diario-*-{h}.jsonl"))
             if not diarios:
                 raise qs.ErrorQBO(f"No hay diarios pendientes del plan {h}.", 2)
@@ -852,7 +947,7 @@ def main():
             if datos["realm_id"] != d.realm or "Customer" in datos["no_consultable"] \
                     or "Account" in datos["no_consultable"]:
                 raise qs.ErrorQBO("No se pudieron leer clientes y cuentas. No se hace nada.", 2)
-            pasos, iguales, conflictos = preparar_revertir(datos, registro(diarios))
+            pasos, iguales, conflictos = preparar_revertir(plan, datos, registro(diarios_de(c, h), h))
             if conflictos:
                 for x in conflictos[:20]:
                     print("  CONFLICTO " + x, file=sys.stderr)
@@ -868,8 +963,9 @@ def main():
                 return 1
             finally:
                 diario.cerrar()
-            for ruta in diarios:
+            for ruta in diarios_de(c, h):
                 ruta.rename(ruta.with_suffix(".revertido"))
+            sync_dir(c)
             print(f"Revertidos {n}.")
             return 0
     except (qs.ErrorQBO, ValueError, KeyError) as e:

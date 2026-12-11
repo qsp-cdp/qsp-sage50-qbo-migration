@@ -124,16 +124,26 @@ consulta cuando estén las tres):
   sandbox) crean registros de ensayo y prueban que nombre y número quedaron libres.
 - Cuentas: dos escrituras (el ensayo mostró que QBO ignora nombre y número si en la misma
   escritura se desactiva): primero nombre y número con la cuenta activa, luego desactivar.
-- **Empresa real (11 dic, PR #23, tras la auditoría de Astra):** `aplicar real` exige `--huella`
-  del último plan (la huella cubre el plan entero: opciones, cuentas conservadas y cada paso con su
-  antes y después), plan de menos de 24 horas y `--tanda N` o `--todo`; usa solo las opciones del
-  plan. Antes de la primera escritura compara el plan entero con la empresa: un registro cambiado,
-  nuevo o a medias para todo sin escribir. Solo se pueden escribir clientes y cuentas del plan.
-  Cada escritura queda en el diario con su SyncToken (fsync). `revertir real --huella` solo deshace
-  lo que sigue exactamente como lo dejó la limpieza; si alguien tocó un registro, para sin escribir.
-  Un proceso a la vez. `sembrar`, `reusar` y `--borrar-datos` se niegan en la real. Pruebas con API
-  simulada: `python3 qbo/prueba_limpiar_simulada.py` (18 comprobaciones). Ejecutarlo requiere el
-  «envíalo» de Isaac.
+- **Empresa real (11 dic, PR #23, tras dos auditorías de Astra):**
+  - `aplicar real` exige `--huella` del último plan, plan de menos de 24 horas y `--tanda N` o
+    `--todo`; usa solo las opciones del plan. La huella cubre el plan entero (id único, opciones,
+    cuentas conservadas, manifiesto con el SyncToken de TODOS los clientes y cuentas, y cada paso con
+    su antes y después) y se recalcula al leerlo.
+  - Antes de la primera escritura compara toda la empresa con el manifiesto: un registro nuevo,
+    borrado o cambiado (también fuera del plan, como la 347) o a medias para todo sin escribir.
+  - Solo se escriben clientes (en modo sparse) y cuentas del plan. Cada escritura queda en el
+    diario con su SyncToken (fsync del archivo y de la carpeta). Un proceso a la vez.
+  - `revertir real --huella` toma del plan qué registros y a qué estado volver; del diario solo el
+    último SyncToken. Solo deshace lo que sigue exactamente como lo dejamos (también reanuda una
+    reversión cortada); si alguien tocó un registro, o una escritura quedó sin respuesta, para sin
+    escribir y pide conciliarlo a mano.
+  - `verificar real --huella` comprueba cada paso contra su «después», las cuentas conservadas y
+    que no haya registros nuevos activos.
+  - No se puede hacer un plan nuevo con registros a medias; `--revisado` solo vale para lo que de
+    verdad no se pudo consultar; un informe de saldos ilegible bloquea. `sembrar`, `reusar` y
+    `--borrar-datos` se niegan en la real.
+  - Pruebas con API simulada: `python3 qbo/prueba_limpiar_simulada.py` (29 comprobaciones).
+  - Ejecutarlo requiere el «envíalo» de Isaac.
 
 Pendiente de decidir con Isaac (salió en la consulta): si a los clientes inactivos se les borran
 también correo, teléfono y dirección; revocar la app del intento fallido si sigue conectada;
@@ -161,11 +171,13 @@ de A/R, A/P, Opening Balance Equity ni Fondos no depositados: QBO las crea al pr
 1. Antes: nadie trabaja en QBO durante la limpieza; revocar en QBO cualquier app del intento
    fallido que siga conectada; Isaac revisa en pantalla lo que la API no ve (reglas de precios,
    campos personalizados, reglas bancarias).
-2. `plan real --conservar 347,315` (da la huella nueva).
+2. Antes, repetir el ensayo en el sandbox con esta versión. Luego `plan real --conservar 347,315`
+   (da la huella nueva).
 3. `aplicar real --huella <huella> --tanda 5` y `verificar real`.
 4. Si todo cuadra: `aplicar real --huella <huella> --todo` (unas 983 + 2 × 154 escrituras, 12 a 15
    min) y `verificar real`.
 5. Si algo sale mal: para al primer error; `revertir real --huella <huella>` deshace con los diarios.
+6. Al final: `verificar real --huella <huella>`.
 
 ## Por comprobar en el ensayo (resuelto)
 
