@@ -122,15 +122,45 @@ consulta cuando estén las tres):
   Hijos antes que padres.
 - `revertir` devuelve nombre, número y estado desde los diarios. `sembrar` y `reusar` (solo
   sandbox) crean registros de ensayo y prueban que nombre y número quedaron libres.
-- **`aplicar real` y `revertir real` se niegan.** Habilitarlos será un cambio aparte, auditado,
-  después del ensayo y del «envíalo».
+- Cuentas: dos escrituras (el ensayo mostró que QBO ignora nombre y número si en la misma
+  escritura se desactiva): primero nombre y número con la cuenta activa, luego desactivar.
+- **Empresa real (11 dic):** `aplicar real` solo escribe con `--huella` igual a la del último
+  plan y con el plan de menos de 24 horas; usa las cuentas conservadas que guardó el plan.
+  `sembrar` y `reusar` se niegan en la real. Ejecutarlo requiere el «envíalo» de Isaac.
 
 Pendiente de decidir con Isaac (salió en la consulta): si a los clientes inactivos se les borran
 también correo, teléfono y dirección; revocar la app del intento fallido si sigue conectada;
 la moneda base ya no es motivo para el camino B: Isaac la cambió de PAB a USD el 10 dic (ver
 `docs/decisions.md`); el inventario debe confirmar USD y la multidivisa apagada.
 
-## Por comprobar en el ensayo
+## Resultado del ensayo en el sandbox (10-11 dic)
+
+- Tanda de 5 (8 de 8 escrituras), luego el resto (29 de 29); `verificar`: 0 clientes y cuentas de
+  prueba activos y balance sin cambio (147,429.32).
+- `reusar`: el nombre y el número quedaron libres (se creó un cliente y una cuenta con ellos).
+- Segunda siembra: 19 de 19 escrituras y `revertir --ultimo` las deshizo todas (19 de 19).
+- QBO añade «(deleted)» al nombre de lo inactivo; por eso se renombra antes.
+
+## Plan de la empresa real (11 dic, solo lectura)
+
+983 clientes y 157 cuentas; 0 proveedores, 0 empleados, 2 productos (aviso), sin transacciones,
+balance 0, moneda USD, multidivisa apagada. Con `--conservar 347,315`: 983 clientes y 154 cuentas
+por limpiar, se conservan 347, 315 y 346; sin bloqueos. No existen todavía las cuentas de sistema
+de A/R, A/P, Opening Balance Equity ni Fondos no depositados: QBO las crea al primer uso y
+`crear_cuentas.py` debe ajustarse para la real (aparte).
+
+## Propuesta para el «envíalo»
+
+1. Antes: nadie trabaja en QBO durante la limpieza; revocar en QBO cualquier app del intento
+   fallido que siga conectada; Isaac revisa en pantalla lo que la API no ve (reglas de precios,
+   campos personalizados, reglas bancarias).
+2. `plan real --conservar 347,315` (da la huella nueva).
+3. `aplicar real --huella <huella> --tanda 5` y `verificar real`.
+4. Si todo cuadra: `aplicar real --huella <huella>` (unas 983 + 2 × 154 escrituras, 12 a 15 min) y
+   `verificar real`.
+5. Si algo sale mal: para al primer error; `revertir real` deshace con los diarios.
+
+## Por comprobar en el ensayo (resuelto)
 
 1. Si QBO añade «(deleted)» al nombre de lo desactivado y si eso libera el nombre.
 2. Si al quitar el número de cuenta de una cuenta inactiva el número queda libre.

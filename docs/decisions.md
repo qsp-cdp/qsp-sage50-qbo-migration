@@ -92,3 +92,11 @@ confirmar con `python3 qbo/limpiar_empresa.py inventario real`.
 Decisión: al limpiar la empresa real, los clientes del intento fallido se renombran y desactivan,
 pero no se les borra correo, teléfono ni dirección (`limpiar_empresa.py` sin `--borrar-datos`).
 Quién decidió: Isaac, en una tarjeta de decisión («No, dejarlos»), tras la consulta del 9-10 dic.
+
+## 2026-12-11 Cuentas de sistema que se conservan en la empresa real
+Decisión: de las cuentas de sistema repetidas del intento fallido se conservan la Id 347
+«Activo de inventario» (Inventory) y la Id 315 «Ganancias acumuladas» (RetainedEarnings); la 346
+«Costo de las ventas» se conserva por ser la única de su subtipo. Las demás repetidas (334, 409 y
+422) se limpian con el resto.
+Quién decidió: Isaac eligió la 347 en una tarjeta de decisión; la 315 la propuso Claude por ser la
+original (la 422 es la copia «( 422 )»). Plan de solo lectura del 11 dic sin bloqueos.

@@ -17,8 +17,10 @@ Uso (como usuario codex, desde la raíz del repo; comandos cortos a propósito):
     python3 qbo/limpiar_empresa.py revertir sandbox     # deshace el último diario del sandbox
     python3 qbo/limpiar_empresa.py verificar sandbox    # cuenta lo que sigue activo
 
-ESCRIBIR EN LA EMPRESA REAL NO ESTÁ HABILITADO en este script: 'aplicar real' y 'revertir real'
-se niegan. Habilitarlo será un cambio aparte, auditado, después del ensayo y del «envíalo» de Isaac.
+EMPRESA REAL: 'aplicar real' solo escribe si se le da la huella del último plan, con menos de 24 horas:
+    python3 qbo/limpiar_empresa.py aplicar real --huella <huella del plan> --tanda 5
+Ejecutarlo requiere el «envíalo» de Isaac (docs/autonomy-policy.md, nivel 3). 'sembrar' y 'reusar' se
+niegan en la real. 'revertir real' deshace con los diarios de la real.
 
 Reglas (consulta del 9 dic 2026):
   - Antes de la primera escritura: inventario completo, plan guardado y cero bloqueos. Cualquier
@@ -103,7 +105,7 @@ class Destino:
             raise err
 
     def post(self, ruta, cuerpo):
-        """Escribe (solo sandbox). Ante HTTP 429 espera 5, 15 y 45 s antes de rendirse."""
+        """Escribe (sandbox, o real con huella). Ante HTTP 429 espera 5, 15 y 45 s antes de rendirse."""
         for espera in (5, 15, 45, None):
             try:
                 return self._post(ruta, cuerpo)
@@ -113,8 +115,8 @@ class Destino:
                 time.sleep(espera)
 
     def _post(self, ruta, cuerpo):
-        if self.nombre != "sandbox":
-            raise qs.ErrorQBO("Escribir en la empresa real no está habilitado en este script.", 2)
+        if self.nombre == "real":
+            return self._post_real(ruta, cuerpo)
         import json as _j
         import urllib.request
         url = self.base + ruta + "?" + urllib.parse.urlencode({"minorversion": MINOR})
@@ -130,6 +132,29 @@ class Destino:
                     tokens = qs.renovar(self.cfg, tokens)
                     continue
                 raise
+
+    def _post_real(self, ruta, cuerpo):
+        """Escritura en la empresa real. Solo la llama 'aplicar real --huella' o 'revertir real'."""
+        import urllib.request
+        qp = self.qp
+        url = (f"{qp.API_BASE}/v3/company/{qp.REALM_REAL}/{ruta}?"
+               + urllib.parse.urlencode({"minorversion": MINOR}))
+        t = qp._cargar_tokens()
+        if t["access_expires_at"] - qp.MARGEN_S <= time.time():
+            t = qp.renovar(self.cfg, t)
+        for intento in (1, 2):
+            req = urllib.request.Request(url, data=json.dumps(cuerpo).encode("utf-8"), method="POST", headers={
+                "Authorization": "Bearer " + t["access_token"],
+                "Accept": "application/json", "Content-Type": "application/json"})
+            try:
+                return qp._http(req, "Escritura en la empresa real")
+            except qp.ErrorQBO as e:
+                if getattr(e, "status", None) == 401 and intento == 1:
+                    t = qp.renovar(self.cfg, t)
+                    continue
+                err = qs.ErrorQBO(str(e), getattr(e, "exit_code", 1))
+                err.status = getattr(e, "status", None)
+                raise err
 
     def consultar(self, entidad, donde=""):
         """Todas las filas de una entidad, paginando. En listas incluye las inactivas."""
@@ -517,6 +542,7 @@ def main():
     p.add_argument("--tanda", type=int, default=0, help="con 'aplicar': solo N clientes y N//2+1 cuentas")
     p.add_argument("--prefijo", default="", help="solo sandbox: limpiar solo lo sembrado con este prefijo")
     p.add_argument("--revisado", default="", help="entidades no consultables revisadas a mano, separadas por coma")
+    p.add_argument("--huella", default="", help="con 'aplicar real': huella del plan que aprobó Isaac")
     p.add_argument("--ultimo", action="store_true", help="con 'revertir': solo el último diario")
     p.add_argument("--borrar-datos", action="store_true",
                    help="borrar también correo, teléfono, dirección y nombres de los clientes viejos")
@@ -533,8 +559,10 @@ def main():
     try:
         if args.prefijo and (args.destino == "real" or not args.prefijo.startswith(ENSAYO)):
             raise qs.ErrorQBO(f"--prefijo solo vale en el sandbox y empezando por «{ENSAYO}».", 2)
-        if args.modo in ("aplicar", "revertir", "sembrar", "reusar") and args.destino == "real":
-            raise qs.ErrorQBO("Escribir en la empresa real no está habilitado en este script. No se hace nada.", 2)
+        if args.modo in ("sembrar", "reusar") and args.destino == "real":
+            raise qs.ErrorQBO("'sembrar' y 'reusar' son solo para el sandbox. No se hace nada.", 2)
+        if args.modo == "aplicar" and args.destino == "real" and not args.huella:
+            raise qs.ErrorQBO("En la empresa real 'aplicar' necesita --huella del plan aprobado. No se hace nada.", 2)
         if args.modo == "sistema":  # solo lee el último inventario guardado; no llama a la API
             return mostrar_sistema(carpeta(args.destino))
         d = Destino(args.destino)
@@ -568,6 +596,7 @@ def main():
             datos = inventario(d)
             guardar(c / f"inventario-{sello}.json", datos)
             plan = planear(datos, conservar, **opciones)
+            plan["conservar"] = sorted(conservar)
             plan["huella"] = huella(plan)
             ruta = guardar(c / f"plan-{sello}.json", plan)
             print(resumen(datos))
@@ -588,6 +617,13 @@ def main():
                 raise qs.ErrorQBO("El plan es de otra empresa. No se hace nada.", 2)
             if plan["bloqueos"]:
                 raise qs.ErrorQBO("El plan tiene bloqueos. No se escribe nada.")
+            if args.destino == "real":
+                if args.huella != plan.get("huella"):
+                    raise qs.ErrorQBO(f"La huella no es la del último plan ({plan.get('huella')}). No se hace nada.", 2)
+                edad = time.time() - ruta_plan.stat().st_mtime
+                if edad > 24 * 3600:
+                    raise qs.ErrorQBO("El plan tiene más de 24 horas. Repite 'plan real'. No se hace nada.", 2)
+            conservar = conservar or set(plan.get("conservar", []))
             opciones.update(prefijo=plan.get("prefijo", ""))
             ahora = planear(inventario(d), conservar, **opciones)
             pend = {(x["tipo"], x["Id"]) for x in ahora["pasos"]}
