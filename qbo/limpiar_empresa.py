@@ -496,7 +496,8 @@ def reusar(d, c):
 def main():
     p = argparse.ArgumentParser(description="Limpieza de restos en una empresa de QuickBooks")
     p.add_argument("modo", choices=["inventario", "plan", "aplicar", "revertir", "verificar", "sembrar", "reusar"])
-    p.add_argument("destino", choices=["sandbox", "real"])
+    p.add_argument("destino", choices=["sandbox", "real", "ensayo"],
+                   help="'ensayo' = sandbox limitado a lo sembrado (atajo de --prefijo ensayo-)")
     p.add_argument("--conservar", default="", help="Ids de cuentas de sistema a conservar, separados por coma")
     p.add_argument("--tanda", type=int, default=0, help="con 'aplicar': solo N clientes y N//2+1 cuentas")
     p.add_argument("--prefijo", default="", help="solo sandbox: limpiar solo lo sembrado con este prefijo")
@@ -506,6 +507,9 @@ def main():
     p.add_argument("--sin-numero", choices=["vaciar", "z"], default="vaciar",
                    help="cómo liberar el número de cuenta: vaciarlo o cambiarlo por Z<Id>")
     args = p.parse_args()
+    if args.destino == "ensayo":  # atajo para la consola del VPS, que parte las líneas largas
+        args.destino = "sandbox"
+        args.prefijo = args.prefijo or ENSAYO
     conservar = {x.strip() for x in args.conservar.split(",") if x.strip()}
     revisado = {x.strip() for x in args.revisado.split(",") if x.strip()}
     opciones = dict(prefijo=args.prefijo, revisado=revisado, sin_numero=args.sin_numero,
