@@ -14,20 +14,27 @@ Uso (como usuario codex, desde la raíz del repo; comandos cortos a propósito):
     python3 qbo/limpiar_empresa.py aplicar sandbox      # ejecuta el último plan del sandbox
     python3 qbo/limpiar_empresa.py aplicar sandbox --tanda 5
                                                         # solo los primeros 5 clientes y 3 cuentas
-    python3 qbo/limpiar_empresa.py revertir sandbox     # deshace el último diario del sandbox
+    python3 qbo/limpiar_empresa.py revertir sandbox     # deshace el último plan aplicado en el sandbox
     python3 qbo/limpiar_empresa.py verificar sandbox    # cuenta lo que sigue activo
 
-EMPRESA REAL: 'aplicar real' solo escribe si se le da la huella del último plan, con menos de 24 horas:
-    python3 qbo/limpiar_empresa.py aplicar real --huella <huella del plan> --tanda 5
-Ejecutarlo requiere el «envíalo» de Isaac (docs/autonomy-policy.md, nivel 3). 'sembrar' y 'reusar' se
-niegan en la real. 'revertir real' deshace con los diarios de la real.
+EMPRESA REAL (requiere el «envíalo» de Isaac, docs/autonomy-policy.md):
+    python3 qbo/limpiar_empresa.py aplicar real --huella <huella> --tanda 5
+    python3 qbo/limpiar_empresa.py aplicar real --huella <huella> --todo
+    python3 qbo/limpiar_empresa.py revertir real --huella <huella>
+'aplicar real' exige la huella del último plan (menos de 24 h; la huella cubre el plan entero) y
+--tanda N o --todo; usa solo las opciones guardadas en el plan. Antes de la primera escritura compara
+el plan entero con la empresa: cualquier registro cambiado o nuevo para todo sin escribir nada.
+'revertir' solo deshace lo que sigue exactamente como lo dejó la limpieza; si otra persona tocó un
+registro, para sin escribir. Solo clientes y cuentas del plan pueden escribirse. 'sembrar', 'reusar' y
+--borrar-datos se niegan en la real. Un solo proceso a la vez por destino.
 
 Reglas (consulta del 9 dic 2026):
   - Antes de la primera escritura: inventario completo, plan guardado y cero bloqueos. Cualquier
     transacción, saldo distinto de cero, entidad no consultable o cuenta de sistema ambigua bloquea.
   - 'aplicar' rehace la lectura y se niega si algo cambió desde el plan (SyncToken, conteos).
   - Para al PRIMER error de la API; no sigue con el resto. Lo hecho queda en el diario.
-  - Cada escritura se anota antes y después en un diario (JSONL) fuera del repo; 'revertir' lo usa.
+  - Cada registro se anota antes y cada escritura después (con SyncToken y fsync) en un diario
+    JSONL fuera del repo; 'revertir' lo usa.
   - Una escritura cada medio segundo como mínimo (límite de Intuit: 500 por minuto y empresa).
   - Clientes: una sola escritura (nombre visible «zz-viejo-<Id>» y Active=false), subclientes antes
     que padres. Cuentas: nombre «zz-viejo <Id>», sin número, Active=false, subcuentas antes que padres.
@@ -36,8 +43,10 @@ Exit codes: 0 = OK · 1 = bloqueos o errores de la API · 2 = error de uso o de 
 """
 
 import argparse
+import fcntl
 import hashlib
 import json
+import os
 import sys
 import time
 import urllib.parse
@@ -91,6 +100,9 @@ class Destino:
             self.qp = qp
             self.cfg = qp.config()
             self.realm = qp.REALM_REAL
+        # Registros que se pueden escribir en la real: los fija main() solo después de validar la
+        # huella del plan (aplicar) o la del diario (revertir). Vacío = la real no se escribe.
+        self.permitidos = set()
 
     def get(self, ruta, **params):
         params["minorversion"] = MINOR
@@ -105,7 +117,11 @@ class Destino:
             raise err
 
     def post(self, ruta, cuerpo):
-        """Escribe (sandbox, o real con huella). Ante HTTP 429 espera 5, 15 y 45 s antes de rendirse."""
+        """Escribe (sandbox, o real solo en self.permitidos). Ante HTTP 429 espera 5, 15 y 45 s antes de rendirse."""
+        if self.nombre == "real":
+            clave = ({"customer": "Customer", "account": "Account"}.get(ruta), str(cuerpo.get("Id")))
+            if clave not in self.permitidos:
+                raise qs.ErrorQBO(f"Escritura no autorizada en la real ({ruta} Id {cuerpo.get('Id')}).", 2)
         for espera in (5, 15, 45, None):
             try:
                 return self._post(ruta, cuerpo)
@@ -134,27 +150,31 @@ class Destino:
                 raise
 
     def _post_real(self, ruta, cuerpo):
-        """Escritura en la empresa real. Solo la llama 'aplicar real --huella' o 'revertir real'."""
+        """Escritura en la empresa real: solo clientes y cuentas del plan o diario validado."""
         import urllib.request
         qp = self.qp
         url = (f"{qp.API_BASE}/v3/company/{qp.REALM_REAL}/{ruta}?"
                + urllib.parse.urlencode({"minorversion": MINOR}))
-        t = qp._cargar_tokens()
-        if t["access_expires_at"] - qp.MARGEN_S <= time.time():
-            t = qp.renovar(self.cfg, t)
-        for intento in (1, 2):
-            req = urllib.request.Request(url, data=json.dumps(cuerpo).encode("utf-8"), method="POST", headers={
-                "Authorization": "Bearer " + t["access_token"],
-                "Accept": "application/json", "Content-Type": "application/json"})
-            try:
-                return qp._http(req, "Escritura en la empresa real")
-            except qp.ErrorQBO as e:
-                if getattr(e, "status", None) == 401 and intento == 1:
-                    t = qp.renovar(self.cfg, t)
-                    continue
-                err = qs.ErrorQBO(str(e), getattr(e, "exit_code", 1))
-                err.status = getattr(e, "status", None)
-                raise err
+        try:
+            t = qp._cargar_tokens()
+            if t["access_expires_at"] - qp.MARGEN_S <= time.time():
+                t = qp.renovar(self.cfg, t)
+            for intento in (1, 2):
+                req = urllib.request.Request(url, data=json.dumps(cuerpo).encode("utf-8"), method="POST",
+                                             headers={"Authorization": "Bearer " + t["access_token"],
+                                                      "Accept": "application/json",
+                                                      "Content-Type": "application/json"})
+                try:
+                    return qp._http(req, "Escritura en la empresa real")
+                except qp.ErrorQBO as e:
+                    if getattr(e, "status", None) == 401 and intento == 1:
+                        t = qp.renovar(self.cfg, t)
+                        continue
+                    raise
+        except qp.ErrorQBO as e:
+            err = qs.ErrorQBO(str(e), getattr(e, "exit_code", 1))
+            err.status = getattr(e, "status", None)
+            raise err
 
     def consultar(self, entidad, donde=""):
         """Todas las filas de una entidad, paginando. En listas incluye las inactivas."""
@@ -169,23 +189,38 @@ class Destino:
 
 
 def carpeta(destino):
+    """Carpeta privada (700). Si no se puede asegurar, no se sigue: guarda datos de clientes."""
     c = CARPETA / destino
     c.mkdir(parents=True, exist_ok=True)
-    try:
-        CARPETA.chmod(0o700)
-        c.chmod(0o700)
-    except OSError:
-        pass
+    CARPETA.chmod(0o700)
+    c.chmod(0o700)
+    if c.stat().st_uid != os.getuid():
+        raise qs.ErrorQBO(f"{c} no es de este usuario. No se hace nada.", 2)
     return c
 
 
+def abrir_privado(ruta):
+    """Crea un archivo nuevo con permisos 600 (falla si ya existe)."""
+    fd = os.open(ruta, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    return os.fdopen(fd, "w", encoding="utf-8")
+
+
 def guardar(ruta, datos):
-    ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
-    try:
-        ruta.chmod(0o600)
-    except OSError:
-        pass
+    with abrir_privado(ruta) as f:
+        f.write(json.dumps(datos, ensure_ascii=False, indent=1))
+        f.flush()
+        os.fsync(f.fileno())
     return ruta
+
+
+def bloquear(c):
+    """Un solo proceso a la vez por destino (aplicar, revertir)."""
+    f = open(c / ".bloqueo", "a")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        raise qs.ErrorQBO("Ya hay otra limpieza o reversión en marcha en este destino. No se hace nada.", 2)
+    return f
 
 
 # ---------------------------------------------------------------------------
@@ -223,7 +258,7 @@ def total_balance(datos):
     rep = datos.get("balance_comprobacion")
     if not rep:
         return None
-    total = 0.0
+    total, desconocido = 0.0, []
 
     def recorrer(filas):
         nonlocal total
@@ -233,7 +268,7 @@ def total_balance(datos):
                     try:
                         total += abs(float(col.get("value") or 0))
                     except ValueError:
-                        pass
+                        desconocido.append(col.get("value"))
             if "Rows" in f:
                 recorrer(f["Rows"].get("Row", []))
     recorrer(rep.get("Rows", {}).get("Row", []))
@@ -242,8 +277,8 @@ def total_balance(datos):
         try:
             total += abs(float(c.get("CurrentBalance") or 0))
         except (TypeError, ValueError):
-            pass
-    return round(total, 2)
+            desconocido.append(c.get("CurrentBalance"))
+    return None if desconocido else round(total, 2)
 
 
 def resumen(datos):
@@ -280,7 +315,7 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", 
     bloqueos, avisos, pasos, conservadas = [], [], [], []
     de_empresa = avisos if prefijo else bloqueos
     for ent, err in datos["no_consultable"].items():
-        if ent in revisado:
+        if ent in revisado and ent not in ("Customer", "Account", "balance_comprobacion"):
             avisos.append(f"{ent} no consultable por la API; revisado a mano")
         else:
             bloqueos.append(f"no se pudo consultar {ent} (revisarlo a mano y repetir con --revisado {ent}): "
@@ -289,7 +324,9 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", 
         if filas:
             de_empresa.append(f"hay {len(filas)} {ent}: las transacciones van aparte, con su propio «envíalo»")
     tb = total_balance(datos)
-    if tb:
+    if tb is None:
+        de_empresa.append("no se pudo comprobar el balance de comprobación (informe ausente o ilegible)")
+    elif tb:
         de_empresa.append(f"el balance de comprobación no está en cero ({tb})")
 
     if not prefijo:
@@ -352,18 +389,67 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", 
 
 
 def huella(plan):
-    base = json.dumps([(p["tipo"], p["Id"], p["SyncToken"]) for p in plan["pasos"]] + plan["bloqueos"])
-    return hashlib.sha256(base.encode()).hexdigest()[:12]
+    """Hash del plan completo (empresa, fecha, opciones, cuentas conservadas, pasos con antes y
+    después), salvo la propia huella. Dos planes que harían cosas distintas tienen huellas distintas."""
+    base = json.dumps({k: v for k, v in plan.items() if k != "huella"}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(base.encode("utf-8")).hexdigest()[:12]
 
 
 # ---------------------------------------------------------------------------
-# Escribir (solo sandbox)
+# Diarios: una línea por paso y por escritura, con fsync
+# ---------------------------------------------------------------------------
+class Diario:
+    def __init__(self, ruta, huella_plan):
+        self.ruta, self.huella = ruta, huella_plan
+        self.f = abrir_privado(ruta)
+
+    def __call__(self, **campos):
+        self.f.write(json.dumps({"t": time.time(), "huella": self.huella, **campos}, ensure_ascii=False) + "\n")
+        self.f.flush()
+        os.fsync(self.f.fileno())
+
+    def cerrar(self):
+        self.f.close()
+
+
+def leer_diario(ruta):
+    """Lee un diario. Una última línea cortada (caída a mitad de escritura) se ignora con aviso."""
+    filas, lineas = [], ruta.read_text(encoding="utf-8").splitlines()
+    for i, linea in enumerate(lineas):
+        try:
+            filas.append(json.loads(linea))
+        except ValueError:
+            if i != len(lineas) - 1:
+                raise qs.ErrorQBO(f"{ruta.name}: línea {i + 1} dañada. Revisarlo a mano.", 2)
+            print(f"  aviso: {ruta.name} termina en una línea cortada; se ignora", file=sys.stderr)
+    return filas
+
+
+def registro(rutas):
+    """Por registro: primer paso 'va' (con su estado original), último SyncToken que escribimos
+    y si terminó ('hecho')."""
+    reg = {}
+    for ruta in rutas:
+        for r in leer_diario(ruta):
+            k = (r.get("tipo"), r.get("Id"))
+            e = reg.setdefault(k, {"va": None, "token": None, "final": False})
+            if r["fase"] == "va" and e["va"] is None:
+                e["va"] = r
+            elif r["fase"] in ("post", "hecho", "difiere"):
+                e["token"] = r["SyncToken"]
+                e["final"] = r["fase"] == "hecho"
+    return reg
+
+
+# ---------------------------------------------------------------------------
+# Escribir
 # ---------------------------------------------------------------------------
 def leer_uno(d, tipo, id_):
     return d.get(f"{tipo.lower()}/{id_}")[tipo]
 
 
-def escribir(d, tipo, actual, cambios):
+def escribir(d, tipo, actual, cambios, nota=lambda r: None):
+    """nota(registro) se llama tras cada POST aceptado, para dejar el SyncToken en el diario."""
     if tipo == "Customer" and cambios.get("_borrar"):
         # Actualización completa sin los campos de contacto: QBO los vacía.
         cuerpo = {k: v for k, v in actual.items() if k not in SOLO_LECTURA and k not in CONTACTO}
@@ -371,11 +457,13 @@ def escribir(d, tipo, actual, cambios):
     elif tipo == "Customer":
         cuerpo = {"Id": actual["Id"], "SyncToken": actual["SyncToken"], "sparse": True, **cambios}
     else:
-        return escribir_cuenta(d, actual, cambios)
-    return d.post(tipo.lower(), cuerpo)[tipo]
+        return escribir_cuenta(d, actual, cambios, nota)
+    nueva = d.post(tipo.lower(), cuerpo)[tipo]
+    nota(nueva)
+    return nueva
 
 
-def escribir_cuenta(d, actual, cambios):
+def escribir_cuenta(d, actual, cambios, nota=lambda r: None):
     """Ensayo del 10 dic: si la misma petición lleva Active=false, QBO desactiva la cuenta pero ignora
     el nombre y el número. Por eso van en dos escrituras: primero nombre y número con la cuenta activa
     (si estaba inactiva, se reactiva un momento) y después, si toca, desactivar."""
@@ -386,12 +474,15 @@ def escribir_cuenta(d, actual, cambios):
     else:
         cuerpo.pop("AcctNum", None)  # actualización completa sin el campo: QBO lo vacía (Gemini)
     nueva = d.post("account", cuerpo)["Account"]
+    nota(nueva)
     if cambios["Active"]:
         return nueva
     time.sleep(PAUSA_S)
     cuerpo = {k: v for k, v in nueva.items() if k not in SOLO_LECTURA}
     cuerpo["Active"] = False
-    return d.post("account", cuerpo)["Account"]
+    nueva = d.post("account", cuerpo)["Account"]
+    nota(nueva)
+    return nueva
 
 
 def nombre_de(r, tipo):
@@ -412,28 +503,76 @@ def comprobar(r, tipo, esperado):
 
 
 def ejecutar(d, pasos, diario, campo):
-    """Aplica pasos[i][campo] en orden. Para al primer error. Devuelve cuántos hizo."""
+    """Aplica pasos[i][campo] en orden. Antes de cada registro comprueba que su SyncToken sigue
+    siendo el esperado (p["SyncToken"]). Para al primer error. Devuelve cuántos hizo."""
     hechos = 0
-    with diario.open("a", encoding="utf-8") as f:
-        for p in pasos:
-            actual = leer_uno(d, p["tipo"], p["Id"])
-            if campo == "despues" and actual["SyncToken"] != p["SyncToken"]:
-                raise qs.ErrorQBO(f"{p['tipo']} Id {p['Id']} cambió después del plan; se detiene")
-            f.write(json.dumps({"t": time.time(), "fase": "va", "campo": campo, **p}, ensure_ascii=False) + "\n")
-            f.flush()
-            nuevo = escribir(d, p["tipo"], actual, p[campo])
-            falla = comprobar(nuevo, p["tipo"], p[campo])
-            f.write(json.dumps({"t": time.time(), "fase": "hecho" if not falla else "difiere",
-                                "tipo": p["tipo"], "Id": p["Id"], "SyncToken": nuevo["SyncToken"],
-                                "leido": {"nombre": nuevo.get("DisplayName", nuevo.get("Name")),
-                                          "AcctNum": nuevo.get("AcctNum"), "Active": nuevo.get("Active")}},
-                               ensure_ascii=False) + "\n")
-            f.flush()
-            if falla:
-                raise qs.ErrorQBO(f"{p['tipo']} Id {p['Id']}: QBO no dejó el {falla} como se pidió; se detiene")
-            hechos += 1
-            time.sleep(PAUSA_S)
+    for p in pasos:
+        actual = leer_uno(d, p["tipo"], p["Id"])
+        if actual["SyncToken"] != p["SyncToken"]:
+            raise qs.ErrorQBO(f"{p['tipo']} Id {p['Id']} cambió después de la comprobación; se detiene")
+        diario(fase="va", campo=campo, **p)
+        nuevo = escribir(d, p["tipo"], actual, p[campo],
+                         lambda r, p=p: diario(fase="post", tipo=p["tipo"], Id=p["Id"], SyncToken=r["SyncToken"]))
+        falla = comprobar(nuevo, p["tipo"], p[campo])
+        diario(fase="hecho" if not falla else "difiere", tipo=p["tipo"], Id=p["Id"], SyncToken=nuevo["SyncToken"],
+               leido={"nombre": nuevo.get("DisplayName", nuevo.get("Name")), "AcctNum": nuevo.get("AcctNum"),
+                      "Active": nuevo.get("Active")})
+        if falla:
+            raise qs.ErrorQBO(f"{p['tipo']} Id {p['Id']}: QBO no dejó el {falla} como se pidió; se detiene")
+        hechos += 1
+        time.sleep(PAUSA_S)
     return hechos
+
+
+def actuales(datos):
+    return {(t_, x["Id"]): x for t_ in ("Customer", "Account") for x in datos["listas"].get(t_, [])}
+
+
+def preparar_aplicar(plan, datos, reg):
+    """Compara TODO el plan con la empresa antes de la primera escritura. Devuelve (pendientes,
+    hechos, conflictos). Pendiente: SyncToken igual al del plan. Hecho: el diario de este plan lo
+    terminó y nadie lo tocó después. Cualquier otra cosa es conflicto y no se escribe nada."""
+    act = actuales(datos)
+    pendientes, hechos, conflictos = [], 0, []
+    for p in plan["pasos"]:
+        k = (p["tipo"], p["Id"])
+        a, r = act.get(k), reg.get(k)
+        if a is None:
+            conflictos.append(f"{p['tipo']} Id {p['Id']} ya no existe")
+        elif r and r["final"] and r["token"] == a["SyncToken"]:
+            falla = comprobar(a, p["tipo"], p["despues"])
+            if falla:
+                conflictos.append(f"{p['tipo']} Id {p['Id']} figura hecho pero el {falla} no cuadra")
+            else:
+                hechos += 1
+        elif a["SyncToken"] == p["SyncToken"] and not r:
+            pendientes.append(p)
+        else:
+            conflictos.append(f"{p['tipo']} Id {p['Id']} cambió desde el plan"
+                              + (" (quedó a medias en una ejecución anterior)" if r else ""))
+    return pendientes, hechos, conflictos
+
+
+def preparar_revertir(datos, reg):
+    """Para cada registro del diario: ya como antes (se salta), sigue como lo dejamos (SyncToken igual
+    al último que escribimos: se revierte) o lo cambió otra persona (conflicto: no se escribe nada)."""
+    act = actuales(datos)
+    pasos, iguales, conflictos = [], 0, []
+    for k, r in reg.items():
+        if not r["va"] or r["va"].get("campo") != "despues":
+            continue
+        a = act.get(k)
+        antes = r["va"]["antes"]
+        if a is None:
+            conflictos.append(f"{k[0]} Id {k[1]} ya no existe")
+        elif not comprobar(a, k[0], antes):
+            iguales += 1
+        elif r["token"] is not None and r["token"] == a["SyncToken"]:
+            pasos.append({"tipo": k[0], "Id": k[1], "SyncToken": a["SyncToken"], "antes": antes})
+        else:
+            conflictos.append(f"{k[0]} Id {k[1]} cambió después de la limpieza (o su escritura quedó sin respuesta)")
+    pasos.reverse()  # padres antes que hijos al reactivar
+    return pasos, iguales, conflictos
 
 
 def ultimo(c, patron):
@@ -532,6 +671,13 @@ def mostrar_sistema(c):
 
 
 # ---------------------------------------------------------------------------
+def positivo(texto):
+    n = int(texto)
+    if n <= 0:
+        raise argparse.ArgumentTypeError("debe ser un entero mayor que cero")
+    return n
+
+
 def main():
     p = argparse.ArgumentParser(description="Limpieza de restos en una empresa de QuickBooks")
     p.add_argument("modo", choices=["inventario", "plan", "aplicar", "revertir", "verificar", "sembrar", "reusar",
@@ -539,11 +685,11 @@ def main():
     p.add_argument("destino", choices=["sandbox", "real", "ensayo"],
                    help="'ensayo' = sandbox limitado a lo sembrado (atajo de --prefijo ensayo-)")
     p.add_argument("--conservar", default="", help="Ids de cuentas de sistema a conservar, separados por coma")
-    p.add_argument("--tanda", type=int, default=0, help="con 'aplicar': solo N clientes y N//2+1 cuentas")
+    p.add_argument("--tanda", type=positivo, default=None, help="con 'aplicar': solo N clientes y N//2+1 cuentas")
+    p.add_argument("--todo", action="store_true", help="con 'aplicar real': todo lo pendiente (sin --tanda)")
     p.add_argument("--prefijo", default="", help="solo sandbox: limpiar solo lo sembrado con este prefijo")
     p.add_argument("--revisado", default="", help="entidades no consultables revisadas a mano, separadas por coma")
-    p.add_argument("--huella", default="", help="con 'aplicar real': huella del plan que aprobó Isaac")
-    p.add_argument("--ultimo", action="store_true", help="con 'revertir': solo el último diario")
+    p.add_argument("--huella", default="", help="huella del plan aprobado (obligatoria en la real para aplicar y revertir)")
     p.add_argument("--borrar-datos", action="store_true",
                    help="borrar también correo, teléfono, dirección y nombres de los clientes viejos")
     p.add_argument("--sin-numero", choices=["vaciar", "z"], default="vaciar",
@@ -556,18 +702,26 @@ def main():
     revisado = {x.strip() for x in args.revisado.split(",") if x.strip()}
     opciones = dict(prefijo=args.prefijo, revisado=revisado, sin_numero=args.sin_numero,
                     borrar_datos=args.borrar_datos)
+    cerrojo = None
     try:
         if args.prefijo and (args.destino == "real" or not args.prefijo.startswith(ENSAYO)):
             raise qs.ErrorQBO(f"--prefijo solo vale en el sandbox y empezando por «{ENSAYO}».", 2)
         if args.modo in ("sembrar", "reusar") and args.destino == "real":
             raise qs.ErrorQBO("'sembrar' y 'reusar' son solo para el sandbox. No se hace nada.", 2)
-        if args.modo == "aplicar" and args.destino == "real" and not args.huella:
-            raise qs.ErrorQBO("En la empresa real 'aplicar' necesita --huella del plan aprobado. No se hace nada.", 2)
+        if args.destino == "real" and args.modo in ("aplicar", "revertir") and not args.huella:
+            raise qs.ErrorQBO(f"En la empresa real '{args.modo}' necesita --huella. No se hace nada.", 2)
+        if args.destino == "real" and args.borrar_datos:
+            raise qs.ErrorQBO("--borrar-datos no se usa en la real (decisión de Isaac del 10 dic).", 2)
+        if args.destino == "real" and args.modo == "aplicar" and bool(args.tanda) == args.todo:
+            raise qs.ErrorQBO("En la real hay que elegir --tanda N o --todo. No se hace nada.", 2)
+        if args.modo == "aplicar" and (args.conservar or args.revisado or args.borrar_datos
+                                       or args.sin_numero != "vaciar"):
+            raise qs.ErrorQBO("Al aplicar, las opciones las fija el plan; repite 'plan' con ellas.", 2)
         if args.modo == "sistema":  # solo lee el último inventario guardado; no llama a la API
             return mostrar_sistema(carpeta(args.destino))
         d = Destino(args.destino)
         c = carpeta(args.destino)
-        sello = time.strftime("%Y%m%d-%H%M%S")
+        sello = time.strftime("%Y%m%d-%H%M%S") + f"{time.time_ns() // 1000 % 10**6:06d}-{os.getpid()}"
 
         if args.modo == "sembrar":
             prefijo = sembrar(d)
@@ -586,22 +740,38 @@ def main():
                 act_cli = sum(1 for x in datos["listas"].get("Customer", []) if x.get("Active", True)
                               and mio(x["DisplayName"]))
                 act_cta = [x for x in datos["listas"].get("Account", []) if x.get("Active", True) and mio(x["Name"])]
+                fallas = []
+                planes = sorted(c.glob("plan-*.json"))
+                if planes:  # el último plan dice qué cuentas debían quedar
+                    ult = json.loads(planes[-1].read_text(encoding="utf-8"))
+                    conservar = conservar or set(ult.get("conservar", []))
+                    cuentas = {x["Id"]: x for x in datos["listas"].get("Account", [])}
+                    for i in ult.get("conservadas", []):
+                        if i not in cuentas or not cuentas[i].get("Active", True):
+                            fallas.append(f"la cuenta conservada Id {i} falta o está inactiva")
                 plan = planear(datos, conservar, **opciones)
                 print(f"Clientes activos: {act_cli} · Cuentas activas: {len(act_cta)} "
                       f"(conservadas de sistema: {len(plan['conservadas'])}) · Pasos pendientes: {len(plan['pasos'])}")
-                return 0 if not act_cli and not plan["pasos"] else 1
+                for b in plan["bloqueos"] + fallas:
+                    print("  FALLA " + b)
+                return 0 if not act_cli and not plan["pasos"] and not plan["bloqueos"] and not fallas else 1
             return 0
 
         if args.modo == "plan":
             datos = inventario(d)
             guardar(c / f"inventario-{sello}.json", datos)
             plan = planear(datos, conservar, **opciones)
+            plan["creado_utc"] = int(time.time())
             plan["conservar"] = sorted(conservar)
+            plan["opciones"] = {"prefijo": args.prefijo, "revisado": sorted(revisado),
+                                "sin_numero": args.sin_numero, "borrar_datos": args.borrar_datos}
             plan["huella"] = huella(plan)
             ruta = guardar(c / f"plan-{sello}.json", plan)
             print(resumen(datos))
             n_cli = sum(1 for x in plan["pasos"] if x["tipo"] == "Customer")
-            print(f"Plan {plan['huella']}: {n_cli} clientes y {len(plan['pasos']) - n_cli} cuentas por limpiar; "
+            n_cta = len(plan["pasos"]) - n_cli
+            print(f"Plan {plan['huella']}: {n_cli} clientes y {n_cta} cuentas por limpiar "
+                  f"({n_cli + 2 * n_cta} escrituras); "
                   f"{len(plan['conservadas'])} cuentas de sistema se conservan (Id {', '.join(plan['conservadas'])})")
             for b in plan["bloqueos"]:
                 print("  BLOQUEO " + b)
@@ -611,67 +781,93 @@ def main():
             return 1 if plan["bloqueos"] else 0
 
         if args.modo == "aplicar":
+            cerrojo = bloquear(c)
             ruta_plan = ultimo(c, "plan-*.json")
             plan = json.loads(ruta_plan.read_text(encoding="utf-8"))
+            if "opciones" not in plan or "creado_utc" not in plan:
+                raise qs.ErrorQBO("Plan de una versión anterior del script. Repite 'plan'.", 2)
+            if huella(plan) != plan.get("huella"):
+                raise qs.ErrorQBO("El archivo del plan no coincide con su huella. Repite 'plan'.", 2)
+            if args.huella and args.huella != plan["huella"]:
+                raise qs.ErrorQBO(f"La huella no es la del último plan ({plan['huella']}). No se hace nada.", 2)
             if plan["realm_id"] != d.realm:
                 raise qs.ErrorQBO("El plan es de otra empresa. No se hace nada.", 2)
             if plan["bloqueos"]:
                 raise qs.ErrorQBO("El plan tiene bloqueos. No se escribe nada.")
-            if args.destino == "real":
-                if args.huella != plan.get("huella"):
-                    raise qs.ErrorQBO(f"La huella no es la del último plan ({plan.get('huella')}). No se hace nada.", 2)
-                edad = time.time() - ruta_plan.stat().st_mtime
-                if edad > 24 * 3600:
-                    raise qs.ErrorQBO("El plan tiene más de 24 horas. Repite 'plan real'. No se hace nada.", 2)
-            conservar = conservar or set(plan.get("conservar", []))
-            opciones.update(prefijo=plan.get("prefijo", ""))
-            ahora = planear(inventario(d), conservar, **opciones)
-            pend = {(x["tipo"], x["Id"]) for x in ahora["pasos"]}
+            edad = time.time() - plan["creado_utc"]
+            if args.destino == "real" and not 0 <= edad < 24 * 3600:
+                raise qs.ErrorQBO("El plan tiene más de 24 horas (o fecha futura). Repite 'plan real'.", 2)
+            op = plan["opciones"]
+            conservar = set(plan["conservar"])
+            datos = inventario(d)
+            ahora = planear(datos, conservar, prefijo=op["prefijo"], revisado=set(op["revisado"]),
+                            sin_numero=op["sin_numero"], borrar_datos=op["borrar_datos"])
             if ahora["bloqueos"]:
-                raise qs.ErrorQBO("La empresa cambió desde el plan (hay bloqueos nuevos). Repite 'plan'.")
-            pasos = [x for x in plan["pasos"] if (x["tipo"], x["Id"]) in pend]  # reanudar: salta lo hecho
-            nuevos = pend - {(x["tipo"], x["Id"]) for x in plan["pasos"]}
+                raise qs.ErrorQBO("La empresa cambió desde el plan (hay bloqueos). Repite 'plan'.")
+            if ahora["conservadas"] != plan["conservadas"]:
+                raise qs.ErrorQBO("Las cuentas de sistema conservadas ya no son las del plan. Repite 'plan'.")
+            nuevos = {(x["tipo"], x["Id"]) for x in ahora["pasos"]} - {(x["tipo"], x["Id"]) for x in plan["pasos"]}
             if nuevos:
                 raise qs.ErrorQBO(f"Hay {len(nuevos)} registros nuevos que el plan no tiene. Repite 'plan'.")
+            reg = registro(sorted(c.glob(f"diario-*-{plan['huella']}.jsonl")))
+            pasos, ya, conflictos = preparar_aplicar(plan, datos, reg)
+            if conflictos:
+                for x in conflictos[:20]:
+                    print("  CONFLICTO " + x, file=sys.stderr)
+                raise qs.ErrorQBO(f"{len(conflictos)} conflictos con el plan. No se escribió nada.")
             if args.tanda:
                 cli = [x for x in pasos if x["tipo"] == "Customer"][:args.tanda]
                 cta = [x for x in pasos if x["tipo"] == "Account"][:args.tanda // 2 + 1]
                 pasos = cli + cta
-            diario = c / f"diario-{sello}.jsonl"
-            print(f"Plan {plan['huella']} · {len(pasos)} escrituras · diario {diario}")
+            d.permitidos = {(x["tipo"], x["Id"]) for x in pasos}
+            n_cta = sum(1 for x in pasos if x["tipo"] == "Account")
+            diario = Diario(c / f"diario-{sello}-{plan['huella']}.jsonl", plan["huella"])
+            print(f"Plan {plan['huella']} · ya hechos {ya} · ahora {len(pasos) - n_cta} clientes y {n_cta} cuentas "
+                  f"({len(pasos) + n_cta} escrituras) · diario {diario.ruta}")
             try:
                 n = ejecutar(d, pasos, diario, "despues")
             except qs.ErrorQBO as e:
                 print(f"ERROR: {e}", file=sys.stderr)
-                print(f"Parado. Lo hecho está en {diario}; 'revertir' lo deshace.")
+                print(f"Parado. Lo hecho está en {diario.ruta}; 'revertir' con la misma huella lo deshace.")
                 return 1
-            print(f"Hechas {n} de {len(pasos)}. Comprueba con 'verificar'.")
+            finally:
+                diario.cerrar()
+            print(f"Hechos {n} de {len(pasos)} registros. Comprueba con 'verificar'.")
             return 0
 
         if args.modo == "revertir":
-            diarios = sorted(c.glob("diario-*.jsonl"))
+            cerrojo = bloquear(c)
+            h = args.huella
+            if not h:  # sandbox: la huella del último diario
+                ult = sorted(c.glob("diario-*-*.jsonl"))
+                if not ult:
+                    raise qs.ErrorQBO("No hay diarios que revertir.", 2)
+                h = ult[-1].stem.rsplit("-", 1)[-1]
+            if len(h) != 12 or any(ch not in "0123456789abcdef" for ch in h):
+                raise qs.ErrorQBO("Huella no válida (12 caracteres hexadecimales).", 2)
+            diarios = sorted(c.glob(f"diario-*-{h}.jsonl"))
             if not diarios:
-                raise qs.ErrorQBO("No hay diarios que revertir.", 2)
-            if args.ultimo:
-                diarios = diarios[-1:]
-            hechos = {}
-            for ruta in diarios:
-                for linea in ruta.read_text(encoding="utf-8").splitlines():
-                    r = json.loads(linea)
-                    if r["fase"] == "va" and r["campo"] == "despues":
-                        # El primer «antes» es el estado original; uno posterior puede ser de una
-                        # reanudación sobre un registro ya tocado (ensayo del 10 dic).
-                        hechos.setdefault((r["tipo"], r["Id"]), r)
-            pasos = list(reversed(list(hechos.values())))  # padres antes que hijos al reactivar
-            for x in pasos:
-                x["SyncToken"] = None
-            diario = c / f"reversion-{sello}.jsonl"
-            print(f"Revertir {len(pasos)} registros · diario {diario}")
+                raise qs.ErrorQBO(f"No hay diarios pendientes del plan {h}.", 2)
+            datos = inventario(d)
+            if datos["realm_id"] != d.realm or "Customer" in datos["no_consultable"] \
+                    or "Account" in datos["no_consultable"]:
+                raise qs.ErrorQBO("No se pudieron leer clientes y cuentas. No se hace nada.", 2)
+            pasos, iguales, conflictos = preparar_revertir(datos, registro(diarios))
+            if conflictos:
+                for x in conflictos[:20]:
+                    print("  CONFLICTO " + x, file=sys.stderr)
+                raise qs.ErrorQBO(f"{len(conflictos)} registros cambiaron después de la limpieza. "
+                                  "No se escribió nada; revisarlos a mano.")
+            d.permitidos = {(x["tipo"], x["Id"]) for x in pasos}
+            diario = Diario(c / f"reversion-{sello}-{h}.jsonl", h)
+            print(f"Revertir plan {h}: {len(pasos)} registros ({iguales} ya estaban como antes) · diario {diario.ruta}")
             try:
                 n = ejecutar(d, pasos, diario, "antes")
             except qs.ErrorQBO as e:
                 print(f"ERROR: {e}", file=sys.stderr)
                 return 1
+            finally:
+                diario.cerrar()
             for ruta in diarios:
                 ruta.rename(ruta.with_suffix(".revertido"))
             print(f"Revertidos {n}.")
@@ -679,6 +875,9 @@ def main():
     except (qs.ErrorQBO, ValueError, KeyError) as e:
         print("ERROR: " + str(e), file=sys.stderr)
         return getattr(e, "exit_code", 2)
+    finally:
+        if cerrojo:
+            cerrojo.close()  # suelta el bloqueo
 
 
 if __name__ == "__main__":
