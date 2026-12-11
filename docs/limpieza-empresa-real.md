@@ -173,7 +173,7 @@ de A/R, A/P, Opening Balance Equity ni Fondos no depositados: QBO las crea al pr
    campos personalizados, reglas bancarias).
 2. Antes, repetir el ensayo en el sandbox con esta versión. Luego `plan real --conservar 347,315`
    (da la huella nueva).
-3. `aplicar real --huella <huella> --tanda 5` y `verificar real --huella <huella>`.
+3. `aplicar real --huella <huella> --tanda 5` (Claude revisa la salida y el diario).
 4. Si todo cuadra: `aplicar real --huella <huella> --todo` (unas 983 + 2 × 154 escrituras, 12 a 15
    min) y `verificar real --huella <huella>`.
 5. Si algo sale mal: para al primer error; `revertir real --huella <huella>` deshace con los diarios.
