@@ -18,6 +18,8 @@ Cubre lo que pidieron las dos auditorías de Astra del PR #23:
  12. Línea 'post' huérfana en el diario: para con cero POST.
  13. Transacción nueva: revertir real se niega. 347 cambiada después de aplicar: verificar falla.
  14. 'aplicar ensayo' con un último plan global se niega.
+ 15. Primera escritura de cuenta deja el número viejo: no se desactiva y queda anotada.
+ 16. Un Id intacto desaparece: verificar falla. Última línea dañada CON salto de línea: se detiene.
 
 Uso: python3 qbo/prueba_limpiar_simulada.py   (exit 0 = todo pasa)
 """
@@ -57,6 +59,7 @@ class Falsa:
         self.posts = 0
         self.caer_en = None  # (tipo, Id, n.º de POST de ese registro) para simular una caída
         self.perder_en = None  # igual, pero QBO SÍ aplica el cambio y se pierde la respuesta
+        self.ignorar_numero = None  # Id de cuenta en que QBO no quita el número en la 1.ª escritura
 
     def post(self, ruta, cuerpo):
         tipo = {"customer": "Customer", "account": "Account"}[ruta]
@@ -71,6 +74,8 @@ class Falsa:
             e = qs.ErrorQBO("HTTP 500 simulado"); e.status = 500
             raise e
         nuevo = {k: v for k, v in cuerpo.items() if k not in ("sparse", "_n")}
+        if self.ignorar_numero == cuerpo["Id"] and "AcctNum" not in nuevo:
+            nuevo["AcctNum"] = r.get("AcctNum")
         if not cuerpo.get("sparse"):
             r = {k: v for k, v in r.items() if k in ("_n", "CurrentBalance", "Balance")}
         r.update(nuevo)
@@ -360,6 +365,41 @@ def main():
         rc, s = correr("plan", "sandbox", "--conservar", "347")
         rc, s = correr("aplicar", "ensayo")
         comprobar("'aplicar ensayo' con plan global se niega, cero POST", rc == 2 and EMPRESA.posts == 0, s)
+
+        # 15. Primera escritura de cuenta deja el número viejo
+        le.CARPETA = Path(tmp) / "limpieza4"
+        nueva_empresa()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        plan = json.loads(sorted((le.CARPETA / "real").glob("plan-*.json"))[-1].read_text())
+        primera_cta = [x for x in plan["pasos"] if x["tipo"] == "Account"][0]["Id"]
+        EMPRESA.ignorar_numero = primera_cta
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        cta = EMPRESA.reg["Account"][primera_cta]
+        dia = sorted((le.CARPETA / "real").glob(f"diario-*-{h}.jsonl"))[-1].read_text()
+        comprobar("número no liberado: para sin desactivar y con el token anotado",
+                  rc == 1 and cta["Active"] is True and f'"SyncToken": "{cta["SyncToken"]}"' in dia, s)
+        EMPRESA.ignorar_numero = None
+        rc, s = correr("revertir", "real", "--huella", h)
+        c2 = EMPRESA.reg["Account"][primera_cta]
+        comprobar("y revertir lo deja como antes", rc == 0 and c2["Active"] is True
+                  and not c2["Name"].startswith("zz-viejo") and c2["AcctNum"] == "1" + primera_cta, s)
+
+        # 16. Id intacto desaparece; última línea dañada con LF
+        le.CARPETA = Path(tmp) / "limpieza5"
+        nueva_empresa()
+        EMPRESA.reg["Customer"]["99"] = {"Id": "99", "SyncToken": "0", "DisplayName": "zz-viejo-99",
+                                         "Active": False, "Balance": 0}
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        del EMPRESA.reg["Customer"]["99"]
+        rc, s = correr("verificar", "real", "--huella", h)
+        comprobar("Id intacto desaparecido: verificar falla", rc == 1 and "99" in s, s)
+        dia = sorted((le.CARPETA / "real").glob(f"diario-*-{h}.jsonl"))[-1]
+        dia.write_text(dia.read_text() + "{roto\n")
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("última línea dañada con LF: revertir se detiene", rc == 2 and "dañada" in s, s)
 
     print("\n" + ("TODO PASA" if not FALLOS else f"{len(FALLOS)} FALLAN"))
     return 0 if not FALLOS else 1

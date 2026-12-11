@@ -145,7 +145,7 @@ consulta cuando estén las tres):
   - Nombres: el diario se escribe en JSON ASCII y se lee por LF (un nombre con U+2028 no lo rompe);
     en un registro activo el nombre se toma literal aunque termine en « (deleted)».
   - `revertir real` se niega si la empresa ya tiene transacciones o saldos: eso sería otra cosa.
-  - Pruebas con API simulada: `python3 qbo/prueba_limpiar_simulada.py` (34 comprobaciones).
+  - Pruebas con API simulada: `python3 qbo/prueba_limpiar_simulada.py` (38 comprobaciones).
   - Ejecutarlo requiere el «envíalo» de Isaac.
 
 Pendiente de decidir con Isaac (salió en la consulta): si a los clientes inactivos se les borran

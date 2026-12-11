@@ -440,15 +440,17 @@ class Diario:
 
 def leer_diario(ruta):
     """Lee un diario. Una última línea cortada (caída a mitad de escritura) se ignora con aviso."""
-    lineas = ruta.read_bytes().split(b"\n")
+    crudo = ruta.read_bytes()
+    lineas = crudo.split(b"\n")
     if lineas and lineas[-1] == b"":
         lineas.pop()
+    cola_cortada = bool(crudo) and not crudo.endswith(b"\n")  # solo esa puede venir de un corte
     filas = []
     for i, linea in enumerate(lineas):
         try:
             filas.append(json.loads(linea.decode("utf-8")))
         except ValueError:  # incluye UnicodeDecodeError
-            if i != len(lineas) - 1:
+            if i != len(lineas) - 1 or not cola_cortada:
                 raise qs.ErrorQBO(f"{ruta.name}: línea {i + 1} dañada. Revisarlo a mano.", 2)
             print(f"  aviso: {ruta.name} termina en una línea cortada; se ignora", file=sys.stderr)
     return filas
@@ -533,6 +535,10 @@ def escribir_cuenta(d, actual, cambios, nota=lambda r: None):
     nota(nueva)
     if cambios["Active"]:
         return nueva
+    falla = comprobar(nueva, "Account", {**cambios, "Active": True})
+    if falla or nueva.get("Id") != actual["Id"]:
+        raise qs.ErrorQBO(f"Account Id {actual['Id']}: tras la primera escritura el {falla or 'Id'} no es el "
+                          "pedido; no se desactiva")
     time.sleep(PAUSA_S)
     cuerpo = {k: v for k, v in nueva.items() if k not in SOLO_LECTURA}
     cuerpo["Active"] = False
@@ -645,7 +651,10 @@ def preparar_revertir(plan, datos, reg):
         elif r["token"] is not None and r["token"] == a["SyncToken"]:
             # Estados que pudimos dejar: el «después», o a medias (nombre y número de uno de los dos
             # extremos con el estado del otro, porque las cuentas van en dos escrituras).
-            if comprobar(a, k[0], p["despues"]) in ("", "estado") or comprobar(a, k[0], p["antes"]) == "estado":
+            permitidos = [p["despues"], {**p["despues"], "Active": True}, {**p["antes"], "Active": True}]
+            if k[0] == "Account":  # QBO renombró pero no liberó el número (se paró antes de desactivar)
+                permitidos.append({**p["despues"], "AcctNum": p["antes"].get("AcctNum"), "Active": True})
+            if any(not comprobar(a, k[0], e) for e in permitidos):
                 pasos.append({"tipo": k[0], "Id": k[1], "SyncToken": a["SyncToken"], "antes": p["antes"]})
             else:
                 conflictos.append(f"{k[0]} Id {k[1]} no está en ningún estado que la limpieza pudiera dejar")
@@ -832,7 +841,6 @@ def main():
                 fallas = []
                 if args.huella:  # contra el plan aplicado: cada paso con su «después» y nada nuevo activo
                     ult = plan_por_huella(c, args.huella)
-                    conservar = conservar or set(ult["conservar"])
                     act = actuales(datos)
                     for x in ult["pasos"]:
                         a = act.get((x["tipo"], x["Id"]))
@@ -849,6 +857,14 @@ def main():
                     op = ult["opciones"]
                     opciones = dict(prefijo=op["prefijo"], revisado=set(op["revisado"]),
                                     sin_numero=op["sin_numero"], borrar_datos=op["borrar_datos"])
+                    for k in man.keys() - act.keys():
+                        fallas.append(f"{k[0]} Id {k[1]} ya no aparece")
+                    conservar = set(ult["conservar"])
+                    mio = (lambda n: n.startswith(op["prefijo"])) if op["prefijo"] else (lambda n: True)
+                    act_cli = sum(1 for x in datos["listas"].get("Customer", []) if x.get("Active", True)
+                                  and mio(x["DisplayName"]))
+                    act_cta = [x for x in datos["listas"].get("Account", []) if x.get("Active", True)
+                               and mio(x["Name"])]
                     for i in ult["conservadas"]:
                         if (act.get(("Account", i)) or {}).get("Active") is not True:
                             fallas.append(f"la cuenta conservada Id {i} falta o está inactiva")
@@ -979,6 +995,10 @@ def main():
                     or "Account" in datos["no_consultable"]:
                 raise qs.ErrorQBO("No se pudieron leer clientes y cuentas. No se hace nada.", 2)
             if args.destino == "real":
+                sin_ver = [e for e in plan["no_consultable"] if e in TRANSACCIONES and e not in revisado]
+                if sin_ver:
+                    raise qs.ErrorQBO(f"La API no deja consultar {', '.join(sin_ver)}: revisarlas HOY en pantalla "
+                                      f"y repetir con --revisado {','.join(sin_ver)}. No se hace nada.", 2)
                 tx = [k for k, v in datos["transacciones"].items() if v]
                 if tx or total_balance(datos) != 0 or set(datos["no_consultable"]) - set(plan["no_consultable"]):
                     raise qs.ErrorQBO("La empresa ya tiene transacciones o saldos (o no se pudo comprobar): "
