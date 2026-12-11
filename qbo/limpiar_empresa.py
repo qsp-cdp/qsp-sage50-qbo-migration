@@ -502,6 +502,7 @@ def main():
     p.add_argument("--tanda", type=int, default=0, help="con 'aplicar': solo N clientes y N//2+1 cuentas")
     p.add_argument("--prefijo", default="", help="solo sandbox: limpiar solo lo sembrado con este prefijo")
     p.add_argument("--revisado", default="", help="entidades no consultables revisadas a mano, separadas por coma")
+    p.add_argument("--ultimo", action="store_true", help="con 'revertir': solo el último diario")
     p.add_argument("--borrar-datos", action="store_true",
                    help="borrar también correo, teléfono, dirección y nombres de los clientes viejos")
     p.add_argument("--sin-numero", choices=["vaciar", "z"], default="vaciar",
@@ -598,6 +599,8 @@ def main():
             diarios = sorted(c.glob("diario-*.jsonl"))
             if not diarios:
                 raise qs.ErrorQBO("No hay diarios que revertir.", 2)
+            if args.ultimo:
+                diarios = diarios[-1:]
             hechos = {}
             for ruta in diarios:
                 for linea in ruta.read_text(encoding="utf-8").splitlines():
