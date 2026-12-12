@@ -5,7 +5,7 @@ prueba_limpiar_simulada.py · Pruebas de limpiar_empresa.py contra una API simul
 
 Cubre lo que pidieron las dos auditorías de Astra del PR #23:
   1. Si cambia el ÚLTIMO registro del plan (fuera de la tanda), 'aplicar --tanda 1' no hace ningún POST.
-  2. Caída entre las dos escrituras de una cuenta: reanudar se niega; 'revertir' la deshace.
+  2. Caída entre las dos escrituras de una cuenta: reanudar la termina; 'revertir' la deshace.
   3. Edición humana después de la limpieza: 'revertir' para sin escribir nada.
   4. Huella falsa, plan alterado, falta --tanda/--todo, opciones al aplicar, escritura fuera del plan.
   5. Ciclo normal: tanda, todo, verificar --huella y revertir.
@@ -20,6 +20,10 @@ Cubre lo que pidieron las dos auditorías de Astra del PR #23:
  14. 'aplicar ensayo' con un último plan global se niega.
  15. Primera escritura de cuenta deja el número viejo: no se desactiva y queda anotada.
  16. Un Id intacto desaparece: verificar falla. Última línea dañada CON salto de línea: se detiene.
+ 17. Reversión en que QBO no vacía el número Z<Id>: para y el segundo intento la termina.
+ 18. Empresa en español (« (eliminado)»): el script viejo para en el 1.º; el nuevo lo cuenta hecho.
+ 19. Cuenta ligada a la banca en línea (QBO no deja desactivarla): vuelve a su estado y se conserva;
+     también si una corrida vieja la dejó renombrada y activa.
 
 Uso: python3 qbo/prueba_limpiar_simulada.py   (exit 0 = todo pasa)
 """
@@ -60,12 +64,20 @@ class Falsa:
         self.caer_en = None  # (tipo, Id, n.º de POST de ese registro) para simular una caída
         self.perder_en = None  # igual, pero QBO SÍ aplica el cambio y se pierde la respuesta
         self.ignorar_numero = None  # Id de cuenta en que QBO no quita el número en la 1.ª escritura
+        self.sufijo = " (deleted)"  # lo que QBO añade a lo inactivo
+        self.banca = set()  # Ids de cuentas que QBO no deja desactivar (banca en línea)
 
     def post(self, ruta, cuerpo):
         tipo = {"customer": "Customer", "account": "Account"}[ruta]
         r = self.reg[tipo][cuerpo["Id"]]
         if cuerpo["SyncToken"] != r["SyncToken"]:
             e = qs.ErrorQBO("HTTP 400 stale object"); e.status = 400
+            raise e
+        if tipo == "Account" and cuerpo["Id"] in self.banca and cuerpo.get("Active") is False:
+            e = qs.ErrorQBO('Escritura en la empresa real: HTTP 400. {"Fault":{"Error":[{"Message":"Se produjo '
+                            'un error","Detail":"Error de validación comercial: No puede eliminar esta cuenta '
+                            'debido a que forma parte de la característica Banca en línea.","code":"6000"}]}}')
+            e.status = 400
             raise e
         self.posts += 1
         r.setdefault("_n", 0)
@@ -80,8 +92,11 @@ class Falsa:
             r = {k: v for k, v in r.items() if k in ("_n", "CurrentBalance", "Balance")}
         r.update(nuevo)
         r["SyncToken"] = str(int(cuerpo["SyncToken"]) + 1)
-        if tipo == "Account" and r.get("Active") is False and "Name" in r and not r["Name"].endswith(" (deleted)"):
-            r["Name"] += " (deleted)"
+        campo = "Name" if tipo == "Account" else "DisplayName"
+        if r.get("Active") is False and campo in r and not r[campo].endswith(self.sufijo):
+            r[campo] += self.sufijo
+        if r.get("Active") is True and campo in r and r[campo].endswith(self.sufijo) and campo not in nuevo:
+            r[campo] = r[campo][:-len(self.sufijo)]
         self.reg[tipo][cuerpo["Id"]] = r
         if self.perder_en == (tipo, cuerpo["Id"], r["_n"]):
             e = qs.ErrorQBO("tiempo de espera agotado"); e.status = None
@@ -237,8 +252,9 @@ def main():
         EMPRESA.caer_en = None
         antes = EMPRESA.posts
         rc, s = correr("aplicar", "real", "--huella", h, "--todo")
-        comprobar("reanudar con cuenta a medias: conflicto, cero POST",
-                  rc != 0 and EMPRESA.posts == antes and "a medias" in s, s)
+        c102 = EMPRESA.reg["Account"]["102"]
+        comprobar("reanudar con cuenta a medias (renombrada y activa, token nuestro): la termina",
+                  rc == 0 and c102["Active"] is False and c102["Name"].startswith("zz-viejo 102"), s)
         rc, s = correr("revertir", "real", "--huella", h)
         cta = EMPRESA.reg["Account"]["102"]
         comprobar("revertir deshace también la cuenta a medias",
@@ -417,6 +433,60 @@ def main():
         comprobar("reversión con número Z sin vaciar: para y el segundo intento la termina",
                   parada and rc == 0 and c102["Name"] == "Otros" and not c102.get("AcctNum")
                   and c102["Active"] is True, s)
+
+        # 18. Empresa en español: QBO añade « (eliminado)»; un diario 'difiere' de ese caso se reanuda
+        le.CARPETA = Path(tmp) / "limpieza7"
+        nueva_empresa()
+        EMPRESA.sufijo = " (eliminado)"
+        EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+        inicial = foto()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        primero = json.loads(sorted((le.CARPETA / "real").glob("plan-*.json"))[-1].read_text())["pasos"][0]
+        viejo = le.SUFIJOS_INACTIVO
+        le.SUFIJOS_INACTIVO = (" (deleted)",)  # como el script del 12 dic
+        rc, s = correr("aplicar", "real", "--huella", h, "--tanda", "5")
+        para = rc == 1 and "no dejó el nombre" in s and EMPRESA.posts == 1
+        le.SUFIJOS_INACTIVO = viejo
+        rc, s = correr("aplicar", "real", "--huella", h, "--tanda", "5")
+        comprobar("español: el viejo para en el 1.º; el nuevo lo cuenta hecho y sigue",
+                  para and rc == 0 and "ya hechos 1" in s and EMPRESA.reg[primero["tipo"]][primero["Id"]]["SyncToken"] == "1", s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        rc2, s2 = correr("verificar", "real", "--huella", h)
+        comprobar("español: todo y verificar pasan", rc == 0 and rc2 == 0, s + s2)
+        rc3, s3 = correr("plan", "real", "--conservar", "347")
+        comprobar("español: tras conciliar, no queda nada a medias (plan nuevo permitido)", rc3 == 0, s3)
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("español: revertir deja todo EXACTO", rc == 0 and foto() == inicial,
+                  s + str({k: (v, foto().get(k)) for k, v in inicial.items() if foto().get(k) != v}))
+
+        # 19. Cuenta de banca en línea
+        le.CARPETA = Path(tmp) / "limpieza8"
+        nueva_empresa()
+        EMPRESA.sufijo = " (eliminado)"
+        EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+        EMPRESA.banca = {"101"}
+        inicial = foto()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        viejo = le.protegida_por_qbo
+        le.protegida_por_qbo = lambda e: False  # como el script del 12 dic: para en el rechazo
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        c101 = EMPRESA.reg["Account"]["101"]
+        para = rc == 1 and c101["Name"] == "zz-viejo 101" and c101["Active"] is True
+        le.protegida_por_qbo = viejo
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        c101 = EMPRESA.reg["Account"]["101"]
+        comprobar("banca en línea: la corrida vieja para; la nueva la deja como estaba y termina",
+                  para and rc == 0 and c101["Name"] == "Gastos" and c101["AcctNum"] == "1101"
+                  and c101["Active"] is True and "se conserva" in s, s)
+        EMPRESA.editar("Account", "101", CurrentBalance=0)  # el feed del banco toca la cuenta
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        comprobar("banca en línea: reanudar no la vuelve a tocar", rc == 0 and "ahora 0 clientes y 0 cuentas" in s, s)
+        rc, s = correr("verificar", "real", "--huella", h)
+        comprobar("banca en línea: verificar acepta la conservada", rc == 0, s)
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("banca en línea: revertir deja todo EXACTO", rc == 0 and foto() == inicial, s)
 
     print("\n" + ("TODO PASA" if not FALLOS else f"{len(FALLOS)} FALLAN"))
     return 0 if not FALLOS else 1
