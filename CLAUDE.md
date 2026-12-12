@@ -14,7 +14,9 @@ Entrada: [`AGENTS.md`](AGENTS.md), [`handoff`](docs/operations/handoff.md),
   (dueño `claude`). La copia de escritura de `codex`
   (`/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`) ya no se usa
   para editar código: solo para correr, en `main`, los scripts de `qbo/` con las
-  credenciales de `codex` (`qbo/LEEME.md`).
+  credenciales de `codex` (`qbo/LEEME.md`). Ahí corre Claude, en un hilo de T3,
+  los ensayos en el sandbox (Isaac, 2026-12-12); la empresa real, desde la
+  consola de Isaac y con «envíalo».
 - Consultores y auditores: Fable 5.2 (ayudante de Claude de solo lectura),
   Astra 6.3 y Gemini Carbon (T3 Code). Ver `docs/operations/reparto-modelos.md`.
 - Los hilos de revisión y auditoría se comprueban en solo lectura antes de usarse.

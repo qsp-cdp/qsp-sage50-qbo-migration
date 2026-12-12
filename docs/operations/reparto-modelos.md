@@ -60,7 +60,10 @@ Fable corre como ayudante de Claude con solo herramientas de lectura
 
 La copia de `codex` creada el 2026-12-01 ya no se usa para editar código: solo
 para correr, en `main`, los scripts de `qbo/` con las credenciales de `codex`
-(`qbo/LEEME.md`).
+(`qbo/LEEME.md`). Ahí corre Claude, en un hilo de T3, los ensayos en el sandbox
+(Isaac, 2026-12-12: así Isaac no teclea cada comando); ese hilo ejecuta, no edita
+el repo. Lo que escribe en la empresa real se corre desde la consola de Isaac
+(`reglas-aprendidas.md`).
 
 ## Qué es «delicado» en la migración
 
