@@ -1,61 +1,72 @@
 # Reparto del equipo de agentes de la migración
 
-Isaac decidió el 2026-11-30 que auditan Astra y Gemini Carbon, y el 2026-12-01
-que T3 Code es el espacio de trabajo y el proyecto de Claude coordina. Isaac
-aprobó este equipo el 2026-12-01 («Aprobado el equipo y los ajustes de Gemini»). No autoriza
-integraciones ni cargas.
+Esquema del Proyecto CDP, propuesto el 2026-12-12: **Claude escribe desde el
+proyecto de Claude; T3 Code solo lee y opina.** Isaac añadió ese día que Fable
+5.2, Astra 6.3 y Gemini Carbon tengan dos papeles, consultores y auditores.
+Sustituye el reparto del 2026-12-01 (los modelos escribían en T3 Code) cuando
+Isaac integre el PR que lo trae. No autoriza integraciones ni cargas.
 
-| Papel | Modelo | Proveedor en T3 Code | Copia y permisos |
+| Papel | Quién | Dónde corre | Puede escribir |
 |---|---|---|---|
-| Coordinación | Claude | Proyecto de Claude (fuera de T3) | No programa; documentos de coordinación por PR |
-| Escritor | Claude Sonnet 5.5 lo rutinario, Claude Opus 5.5 lo delicado (Haiku lo mecánico como subagente, `.claude/agents/`) | «Claude» (Claude Code 2.1.330) | Copia de escritura, rama propia, PR en borrador |
-| Revisor de rutina | GPT-6.2 Sol, `high` | «Codex» (v0.171.0) | Copia de lectura, Supervised |
-| Consultor y auditor 1 | GPT-6.3 Astra (`gpt-6.3-astra`), `high`; sustituye a GPT-6.2 Astra desde el 2026-12-12 | «Codex» | Copia de lectura, Supervised |
-| Consultor y auditor 2 | Gemini 4 Carbon (`gemini-4-carbon`) | «Antigravity» v1.5.19 | Copia de lectura, Supervised; Isaac aprueba solo comandos de lectura |
+| Orquestador | Claude (hilo del proyecto) | Proyecto de Claude, un hilo por trabajo | Sí, por rama y PR en borrador |
+| Ejecutor | Claude Sonnet 5.5 (`qbo-ejecutor`) | Ayudante lanzado por el hilo | Sí, solo los archivos del encargo |
+| Mecánico | Claude Haiku 5.5 (`qbo-mecanico`) | Ayudante lanzado por el hilo | Sí, renombres, formatos, búsquedas |
+| Código delicado | Claude Opus 5.5 (`qbo-precision`) | Ayudante lanzado por el hilo | Sí, con alcance fijado y pruebas |
+| Revisor de rutina | Sol, GPT-6.2 (`gpt-6.2-sol`), `high` | T3 Code, proveedor «Codex», copia de lectura, Supervised | No |
+| Consultor y auditor | Astra, GPT-6.3 (`gpt-6.3-astra`), `high` | T3 Code, proveedor «Codex», copia de lectura, Supervised (o `openai-auditor` en la PC Gerencia) | No |
+| Consultor y auditor | Gemini 4 Carbon (`gemini-4-carbon`) | T3 Code, proveedor «Antigravity», copia de lectura, Supervised; Isaac aprueba solo lecturas ([auditor-gemini](auditor-gemini.md)) | No |
+| Consultor y auditor | Claude Fable 5.2 (`qbo-fable`) | Ayudante de solo lectura lanzado por el hilo, contexto nuevo; no usa el VPS | No (solo herramientas de lectura) |
 | Integración y GO | Isaac | GitHub, QuickBooks real | Decide |
 
-Proveedores y versiones vistos en Ajustes de T3 Code (0.1.13) el 2026-12-01. Ojo:
-«Orchestrator (Carbon)» (`gemini-pro-orchestrator`) es otro modelo; el auditor es
-`gemini-4-carbon`.
+Un nombre de modelo escrito en un archivo dice qué se pidió, no qué se usó:
+cuenta la configuración real de cada hilo. Proveedores y versiones de T3 Code:
+ver el registro de tareas y `docs/operations/auditor-gemini.md`.
+
+- **El orquestador** fija el alcance, reparte los encargos, comprueba cada
+  resultado y cada hallazgo, prepara el PR y pide a Isaac la palabra que toca.
+  Lleva el registro de tareas y la memoria del proyecto.
+- **Los ayudantes de Claude** devuelven al orquestador lo que cambiaron, las
+  pruebas que corrieron y lo que no pudieron comprobar. No publican, no integran
+  y no despliegan.
+- **Consultores y auditores** solo leen. Un dictamen no es un permiso.
+
+## Separación de familias
+
+Quien escribe no revisa, y la revisión o auditoría que cuenta como independiente
+es de **otra familia de modelos** que quien escribe. Como escribe Claude:
+
+- Sol, Astra y Gemini Carbon son de otra familia: su auditoría cuenta como
+  independiente.
+- **Fable 5.2 es de la familia de Claude.** Como consultor no hay problema: da
+  una opinión más antes de decidir. Como auditor de código escrito por Claude no
+  cumple la separación, aunque corra en un contexto nuevo sin el razonamiento del
+  autor. Su auditoría es una opinión adicional, rápida y sin carga en el VPS, que
+  **no sustituye** a la de Astra ni a la de Gemini. (Punto que Isaac confirma al
+  integrar; ver el PR.)
 
 ## Cómo se garantiza la solo lectura
 
 T3 Code no tiene modo de solo lectura para Codex ni para Antigravity: el modo se
 elige en cada hilo (Supervised, Auto-accept edits, Auto, Full access) y prevalece
-sobre `.codex/config.toml` (comprobado el 2026-12-01: un hilo de Astra arrancó en
-workspace-write y esfuerzo Medium). Por eso la protección es de archivos:
+sobre `.codex/config.toml` (comprobado el 2026-12-01). Por eso la protección es de
+archivos: revisores, consultores y auditores trabajan en la **copia de lectura**
+`/srv/migracion-qbo/workspaces/claude/qsp-sage50-qbo-migration`, de dueño
+`claude`, que `codex` (el usuario de T3) no puede escribir. Antes de cada encargo
+se comprueba en el hilo: modelo, esfuerzo, modo y copia, y que la copia está en
+el commit a revisar (un rol nuevo solo carga si la copia trae la rama principal).
 
-- **Copia de lectura**: `/srv/migracion-qbo/workspaces/claude/qsp-sage50-qbo-migration`,
-  de dueño `claude`, permisos 755. T3 corre como `codex`, que puede leerla pero no
-  escribir. Ahí trabajan revisor, consultores y auditores, en Supervised.
-- **Copia de escritura**: una copia aparte de dueño `codex` (creada el 2026-12-01,
-  `/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`). Solo
-  la usa el escritor.
-- Antes de cada encargo se comprueba en el hilo: modelo, esfuerzo, modo y copia.
-- Pendiente de comprobar: si git en `codex` acepta la copia de lectura (aviso de
-  propiedad dudosa; el hilo mostró «Initialize Git») y, por tanto, si carga los
-  roles de `.codex/agents/` y `GEMINI.md`.
+Fable corre como ayudante de Claude con solo herramientas de lectura
+(`.claude/agents/qbo-fable.md`).
 
-Quien escribe no revisa, y quien revisa es de otra familia de modelos. Con Claude
-escribiendo, Sol, Astra y Gemini son de otra familia. Si escribiera un modelo GPT
-(Sol o Astra), la revisión de rutina pasaría a Gemini y solo la auditoría de
-Gemini contaría como independiente.
-
-Astra y Gemini Carbon también son consultores: opinan antes de decidir algo
-delicado, como fusionar clientes ([consulta previa](consulta-previa.md)). Su
-opinión es consejo; decide Isaac.
-
-## Coordinación desde el proyecto de Claude
-
-El proyecto de Claude no programa en el repo. Prepara el plan y los encargos,
-lleva a Isaac las decisiones y las palabras de aprobación, comprueba cada
-hallazgo de revisión o auditoría, mantiene el registro de tareas y la memoria, y
-pide «intégralo», «despliégalo» o «envíalo» cuando corresponde.
+La copia de `codex` creada el 2026-12-01 ya no se usa para editar código: solo
+para correr, en `main`, los scripts de `qbo/` con las credenciales de `codex`
+(`qbo/LEEME.md`).
 
 ## Qué es «delicado» en la migración
 
-Doble auditoría obligatoria (Astra y Gemini Carbon, una después de la otra) antes
-de pedir el GO:
+Auditoría obligatoria antes de pedir el GO: **Astra y Gemini Carbon**, una
+después de la otra (decisión del 2026-11-30), más la opinión de **Fable** si
+Isaac la confirma como auditor. Antes de decidir, consulta previa a los tres.
 
 1. Todo código que escribe en QuickBooks: clientes, proveedores, artículos,
    facturas, pagos, asientos, plan de cuentas.
@@ -68,6 +79,9 @@ de pedir el GO:
 
 Para lo demás (documentos, informes, scripts de solo lectura) basta Sol.
 
+Una auditoría por entrega; una ronda más se justifica por un hallazgo concreto,
+no por costumbre. Si se corrige, se audita solo la diferencia.
+
 ## Reglas de carga del VPS
 
 El VPS tiene 8 GB y lo comparten el CDP, el Agente AI y la migración.
@@ -78,10 +92,11 @@ El VPS tiene 8 GB y lo comparten el CDP, el Agente AI y la migración.
 - Una sola revisión o auditoría a la vez **entre todos los proyectos del VPS**
   (Isaac, 2026-11-30: «Puede trabajar 1 auditor por vez»). Las dos auditorías
   de un mismo cambio van en serie, nunca a la vez.
-- El T3 Code de la migración es una instancia propia, separada de la del CDP,
-  mientras dure la migración. Corre en el mismo VPS (Isaac, 2026-11-30) con su
-  propio puerto. El 2026-12-01 el repo se abrió como proyecto en la misma
-  instancia de T3 Code del CDP (según el hilo «Revisar hilo de T3 Code»);
-  separarla sigue pendiente.
+- Fable no cuenta en este límite: no corre en el VPS.
+- Nadie actualiza herramientas del VPS (Codex, Antigravity, T3 Code) con hilos
+  en marcha: el 2026-12-12 una actualización de Codex en caliente cortó un hilo.
+- T3 Code es hoy una sola instancia compartida con el CDP (comprobado el
+  2026-12-01). La instancia propia que decidió Isaac el 2026-11-30 sigue pendiente
+  en el registro de tareas.
 - Un escritor por copia de trabajo.
 - Los auditores no reciben datos contables crudos: código, totales y muestras sin nombres.

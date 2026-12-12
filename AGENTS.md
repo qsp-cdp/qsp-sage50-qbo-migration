@@ -14,27 +14,28 @@
 
 ## Equipo
 
-Desde el 2026-12-01 **T3 Code, en el VPS, es el espacio de trabajo**: ahí se
-escribe el código y los documentos, por rama y PR en borrador. El **proyecto de
-Claude coordina**: plan, encargos, decisiones y aprobaciones de Isaac, registro de
-tareas y comprobación de los hallazgos. El reparto vigente está en
-`docs/operations/reparto-modelos.md`.
+Esquema del Proyecto CDP, propuesto el 2026-12-12 (ver `docs/decisions.md`):
+**Claude escribe desde el proyecto de Claude; T3 Code solo lee y opina.** El
+reparto vigente está en `docs/operations/reparto-modelos.md`.
 
-- Escribe, en un hilo de T3 Code sobre la copia de escritura, el modelo que fija el
-  reparto (Claude, aprobado por Isaac el 2026-12-01). Solo en su rama.
-- Revisan y auditan, en hilos de T3 Code **de solo lectura**, los roles de
-  `.codex/agents/` y `GEMINI.md`, sobre la copia de lectura (dueño `claude`), que
-  T3 Code no puede modificar. Antes de pegar el encargo se comprueba en el
-  hilo el modelo y el modo de permisos: si dice escritura, se cambia o no se usa.
-- Quien escribe un cambio no lo revisa, y quien revisa es de otra familia de
-  modelos que quien escribe.
+- Escribe un hilo del proyecto de Claude, en su rama y PR en borrador. Puede
+  lanzar ayudantes de `.claude/agents/` (máximo dos escribiendo a la vez).
+- Revisan y auditan, en hilos **nuevos de solo lectura**, Sol, Astra y Gemini
+  Carbon en T3 Code (copia de lectura, dueño `claude`) y Fable 5.2 como
+  ayudante de Claude de solo lectura (`.claude/agents/qbo-fable.md`). Antes de
+  pegar el encargo en T3 se comprueba en el hilo el modelo y el modo de
+  permisos: si dice escritura, se cambia o no se usa.
+- Fable 5.2, Astra 6.3 y Gemini Carbon tienen dos papeles: **consultores**
+  antes de un paso delicado (`docs/operations/consulta-previa.md`) y
+  **auditores** después. Su opinión es consejo; decide Isaac.
+- Quien escribe un cambio no lo revisa, y la auditoría que cuenta como
+  independiente es de otra familia de modelos que quien escribe.
 
-Lo delicado lleva consulta previa y dos auditorías en serie, ambas de Astra y
-Gemini Carbon (ver `docs/operations/consulta-previa.md`); su opinión es consejo. Máximo dos
-escritores a la vez y una
-sola revisión o auditoría a la vez, contada entre todos los proyectos que
-comparten el VPS (Isaac, 2026-11-30). Revisores y auditoría no lanzan subtareas. Toda prueba
-lleva límite de tiempo y ningún proceso hijo lanza otro igual.
+Máximo dos escritores a la vez y una sola revisión o auditoría de T3 Code a la
+vez, contada entre todos los proyectos que comparten el VPS (Isaac,
+2026-11-30). Nadie actualiza herramientas del VPS (Codex, Antigravity, T3
+Code) con hilos en marcha. Revisores y auditores no lanzan subtareas. Toda
+prueba lleva límite de tiempo y ningún proceso hijo lanza otro igual.
 
 ## Invariantes de la migración
 
@@ -54,5 +55,5 @@ lleva límite de tiempo y ningún proceso hijo lanza otro igual.
 ## Cierre
 
 Devuelve SHA, archivos, pruebas con resultado, límites, hallazgos y siguiente
-paso. El orquestador actualiza el registro de tareas antes de terminar.
+paso. Antes de cambiar código, lee `docs/operations/reglas-aprendidas.md`. El orquestador actualiza el registro de tareas antes de terminar.
 Procedimiento completo: `docs/operations/agent-workflow.md`.

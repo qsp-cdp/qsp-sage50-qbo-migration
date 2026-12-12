@@ -5,14 +5,18 @@ autoridad está en [`docs/autonomy-policy.md`](docs/autonomy-policy.md).
 Entrada: [`AGENTS.md`](AGENTS.md), [`handoff`](docs/operations/handoff.md),
 [`registro`](docs/operations/task-register.md), [`flujo`](docs/operations/agent-workflow.md).
 
-## Dónde se trabaja (desde 2026-12-01)
+## Dónde se trabaja (esquema del CDP, propuesto el 2026-12-12)
 
-- T3 Code en el VPS (0.1.13, usuario `codex`, puerto 3773 local) es el espacio
-  de trabajo. Copia de lectura para revisión y auditoría:
-  `/srv/migracion-qbo/workspaces/claude/qsp-sage50-qbo-migration` (dueño `claude`).
-  Copia de escritura (dueño `codex`, creada el 2026-12-01):
-  `/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`.
-- El proyecto de Claude coordina: plan, encargos, decisiones de Isaac, registro.
+- Se escribe desde los hilos del proyecto de Claude, por rama y PR en borrador.
+  T3 Code (VPS `qsp-cdp-dev`, 0.1.13, usuario `codex`, puerto 3773 local,
+  instancia compartida con el CDP) solo revisa, audita y aconseja, sobre la
+  copia de lectura `/srv/migracion-qbo/workspaces/claude/qsp-sage50-qbo-migration`
+  (dueño `claude`). La copia de escritura de `codex`
+  (`/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`) ya no se usa
+  para editar código: solo para correr, en `main`, los scripts de `qbo/` con las
+  credenciales de `codex` (`qbo/LEEME.md`).
+- Consultores y auditores: Fable 5.2 (ayudante de Claude de solo lectura),
+  Astra 6.3 y Gemini Carbon (T3 Code). Ver `docs/operations/reparto-modelos.md`.
 - Los hilos de revisión y auditoría se comprueban en solo lectura antes de usarse.
 
 ## Datos fijos del proyecto

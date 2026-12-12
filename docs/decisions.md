@@ -110,3 +110,13 @@ hechas con la 6.2 no se repiten ni se reescriben; las condiciones que dejó Astr
 siguen en pie.
 Quién decidió: Isaac, en el chat del proyecto («Vamos a cambiar el modelo GPT 6.2 a 6.3 Astra el
 nuevo modelo»).
+
+## 2026-12-12 Esquema de trabajo del CDP; Fable, Astra y Gemini consultores y auditores
+Contexto: Isaac mostró cómo se trabaja en el Proyecto CDP (informativo del 12 dic): Claude escribe
+desde el proyecto de Claude, T3 Code solo revisa y audita, el informe de auditoría va como
+comentario en el PR y hay una sola auditoría de T3 a la vez entre proyectos.
+Decisión: Isaac añadió que Gemini Carbon, Fable 5.2 y GPT-6.3 Astra tengan dos papeles, consultores
+y auditores («Además podemos añadir a Gemini Carbon, Fable 5.2 y Gpt 6.3 Astra con dos roles, como
+consultores y como auditores»). La adopción del esquema completo, que cambia la decisión del
+2026-12-01 (los modelos escribían en T3 Code), vale cuando Isaac integre el PR que la propone.
+Quién decidió: Isaac, en el chat del proyecto, 12 dic 2026.
