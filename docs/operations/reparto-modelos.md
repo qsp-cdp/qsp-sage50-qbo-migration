@@ -10,7 +10,7 @@ integraciones ni cargas.
 | Coordinación | Claude | Proyecto de Claude (fuera de T3) | No programa; documentos de coordinación por PR |
 | Escritor | Claude Sonnet 5.5 lo rutinario, Claude Opus 5.5 lo delicado (Haiku lo mecánico como subagente, `.claude/agents/`) | «Claude» (Claude Code 2.1.330) | Copia de escritura, rama propia, PR en borrador |
 | Revisor de rutina | GPT-6.2 Sol, `high` | «Codex» (v0.171.0) | Copia de lectura, Supervised |
-| Consultor y auditor 1 | GPT-6.2 Astra, `high` | «Codex» | Copia de lectura, Supervised |
+| Consultor y auditor 1 | GPT-6.3 Astra (`gpt-6.3-astra`), `high`; sustituye a GPT-6.2 Astra desde el 2026-12-12 | «Codex» | Copia de lectura, Supervised |
 | Consultor y auditor 2 | Gemini 4 Carbon (`gemini-4-carbon`) | «Antigravity» v1.5.19 | Copia de lectura, Supervised; Isaac aprueba solo comandos de lectura |
 | Integración y GO | Isaac | GitHub, QuickBooks real | Decide |
 
