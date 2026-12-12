@@ -40,3 +40,38 @@ Entrada: [`AGENTS.md`](AGENTS.md), [`handoff`](docs/operations/handoff.md),
 - Plan actualizado (Claude Doc): https://claude.ai/artifact/KqnbCeP3qZFkDfTS3BhCeh
 - Carpeta `G:\Mi unidad\Claude\Inventario` (PC Gerencia): auditoría fase 0,
   guía de acceso ODBC, respaldos. Queda fuera del repo.
+
+## Cómo escribir código (guías inspiradas en Karpathy)
+
+Adaptadas el 2026-12-12, a pedido de Isaac, del `CLAUDE.md` de
+[multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills)
+(licencia MIT según su README), basado en las observaciones de Andrej Karpathy
+sobre los errores comunes de los modelos al programar. Son un complemento: no
+conceden permisos ni cambian las reglas del proyecto. Si chocan con
+`docs/autonomy-policy.md`, `AGENTS.md` o una decisión de Isaac (firma con
+«envíalo» para la empresa real, Sage solo lectura, consulta previa y auditorías),
+mandan esas reglas. Inclinan hacia la cautela más que hacia la velocidad; en
+tareas triviales, usar el criterio.
+
+1. **Pensar antes de programar.** No suponer ni esconder dudas. Decir los
+   supuestos; si hay varias lecturas posibles, presentarlas en vez de elegir en
+   silencio; si hay una vía más simple, decirlo; si algo no está claro, parar y
+   preguntar.
+2. **Simplicidad primero.** El mínimo código que resuelve lo pedido: nada de
+   funciones, abstracciones ni opciones que nadie pidió. Si salen 200 líneas y
+   bastaban 50, reescribir.
+3. **Cambios quirúrgicos.** Tocar solo lo necesario. No «mejorar» código,
+   comentarios ni formato vecinos; seguir el estilo existente; el código muerto
+   ajeno se menciona, no se borra. Sí se quita lo que el propio cambio dejó sin
+   uso. Cada línea cambiada debe poder justificarse con el encargo.
+4. **Metas verificables.** Convertir el encargo en una comprobación («escribir la
+   prueba que reproduce el fallo y hacerla pasar») y repetir hasta que pase. En
+   tareas de varios pasos, anotar un plan breve con la comprobación de cada paso.
+
+**Excepción: scripts que escriben en QuickBooks.** La guía original pide no
+manejar errores de «escenarios imposibles». Aquí no aplica a nada que escriba en
+QuickBooks, y menos en la empresa real: los candados defensivos (respuestas
+perdidas o ambiguas de la API, cambios ajenos entre la lectura y la escritura,
+reanudación tras un corte, huella del plan, manifiesto y reversión) son
+requisito, como exigió la auditoría de Astra al PR #23. Ante la duda entre un
+candado de más y uno de menos, va el de más.
