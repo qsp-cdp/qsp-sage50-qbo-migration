@@ -145,7 +145,7 @@ consulta cuando estén las tres):
   - Nombres: el diario se escribe en JSON ASCII y se lee por LF (un nombre con U+2028 no lo rompe);
     en un registro activo el nombre se toma literal aunque termine en « (deleted)».
   - `revertir real` se niega si la empresa ya tiene transacciones o saldos: eso sería otra cosa.
-  - Pruebas con API simulada: `python3 qbo/prueba_limpiar_simulada.py` (47 comprobaciones).
+  - Pruebas con API simulada: `python3 qbo/prueba_limpiar_simulada.py` (63 comprobaciones).
   - Ejecutarlo requiere el «envíalo» de Isaac.
 
 Pendiente de decidir con Isaac (salió en la consulta): si a los clientes inactivos se les borran
@@ -166,6 +166,12 @@ la moneda base ya no es motivo para el camino B: Isaac la cambió de PAB a USD e
   forma parte de la banca en línea (HTTP 400, código 6000). Quedó renombrada y activa. El script
   ahora, ante ese rechazo, le devuelve su nombre y número originales y la conserva (anotado en el
   diario como `conservada_qbo`), y al reanudar termina la 295 desde donde quedó.
+- 12 dic, auditoría de Astra 6.3 (T3 Code) de los PR 26 y 27: APTO CON CAMBIOS, sin bloqueantes.
+  Aplicados: solo cuenta como banca en línea el JSON de QBO con únicamente errores 6000 y el texto
+  «No puede eliminar esta cuenta … Banca en línea»; el rechazo se anota en el diario (fase `rechazo`)
+  antes de restaurar, y sin esa línea una cuenta que quedó como antes no se da por conservada;
+  `revertir` admite la restauración que devolvió el nombre pero no el número; `aplicar` se niega si
+  el plan guarda un nombre inactivo con el sufijo de QBO (plan hecho antes del PR 26).
 
 ## Plan de la empresa real (11 dic, solo lectura)
 
