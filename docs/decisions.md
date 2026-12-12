@@ -100,3 +100,13 @@ Decisión: de las cuentas de sistema repetidas del intento fallido se conservan 
 422) se limpian con el resto.
 Quién decidió: Isaac eligió la 347 en una tarjeta de decisión; la 315 la propuso Claude por ser la
 original (la 422 es la copia «( 422 )»). Plan de solo lectura del 11 dic sin bloqueos.
+
+## 2026-12-12 Astra pasa a GPT-6.3 Astra
+Decisión: el consultor y primer auditor Astra usa GPT-6.3 Astra (`gpt-6.3-astra`) en lugar de
+GPT-6.2 Astra, en la herramienta `openai-auditor` de la PC Gerencia y en T3 Code (proveedor «Codex»,
+copia de lectura). Identificador comprobado el 12 dic en la lista de modelos de OpenAI
+(developers.openai.com/api/docs/models). Sol sigue en GPT-6.2 Sol. Las consultas y auditorías ya
+hechas con la 6.2 no se repiten ni se reescriben; las condiciones que dejó Astra 6.2 en el PR #23
+siguen en pie.
+Quién decidió: Isaac, en el chat del proyecto («Vamos a cambiar el modelo GPT 6.2 a 6.3 Astra el
+nuevo modelo»).
