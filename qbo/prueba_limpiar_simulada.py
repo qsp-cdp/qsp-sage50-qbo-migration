@@ -589,6 +589,28 @@ def main():
         comprobar("plan viejo con un inactivo « (eliminado)» en su «antes»: aplicar se niega, cero POST",
                   rc != 0 and EMPRESA.posts == 0 and "Account Id 102" in s, s)
 
+        # Diario de la corrida real del 12 dic (PR 27): 295 cerrada como conservada SIN línea 'rechazo'
+        le.CARPETA = Path(tmp) / "limpieza13"
+        nueva_empresa()
+        EMPRESA.sufijo = " (eliminado)"
+        EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+        EMPRESA.banca = {"101"}
+        inicial = foto()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        for ruta in (le.CARPETA / "real").glob("diario-*.jsonl"):
+            lineas = [x for x in ruta.read_text().splitlines(True) if '"fase": "rechazo"' not in x]
+            ruta.chmod(0o600)
+            ruta.write_text("".join(lineas))
+        antes_posts = EMPRESA.posts
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        rc2, s2 = correr("verificar", "real", "--huella", h)
+        comprobar("diario viejo (conservada sin 'rechazo'): reanudar no escribe y verificar pasa",
+                  rc == 0 and EMPRESA.posts == antes_posts and "ahora 0 clientes y 0 cuentas" in s and rc2 == 0, s + s2)
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("diario viejo (conservada sin 'rechazo'): revertir deja todo EXACTO", rc == 0 and foto() == inicial, s)
+
     print("\n" + ("TODO PASA" if not FALLOS else f"{len(FALLOS)} FALLAN"))
     return 0 if not FALLOS else 1
 

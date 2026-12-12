@@ -32,3 +32,26 @@ lectura, sin red ni QuickBooks; puedes correr `python3 qbo/prueba_limpiar_simula
 ¿Resuelven tus 4 puntos? ¿Introducen algún riesgo nuevo para la corrida real en curso (diario
 existente de la 295 sin línea `rechazo`, reanudación con el plan 4dded91d3ad0)? BLOQUEANTE solo con
 escenario realista. Dictamen: APTO, APTO CON CAMBIOS (lista) o NO APTO (motivo).
+
+## Ronda 2 · resultado (mismo hilo, rama en 2922b46, auditado 17c0c6b)
+
+Dictamen: **APTO**, cero BLOQUEANTES. Los 4 puntos resueltos; el diario real de la 295 (cerrada como
+conservada sin línea `rechazo`) sigue valiendo; la huella y los controles no cambian. Corrió la
+prueba: 61 de 61. Observaciones no bloqueantes: la detección en inglés es algo más amplia (la
+empresa está en español); faltaba una prueba del diario viejo de la 295, añadida después (63).
+
+## Gemini Carbon · orden
+
+Eres auditor en solo lectura de este repositorio (copia de lectura, rama
+claude/project-thread-qf1ss6). No ejecutes nada que hable con QuickBooks ni con la red, no edites
+archivos ni hagas commits. Puedes leer archivos, usar git log/show/diff y correr
+`python3 qbo/prueba_limpiar_simulada.py` (API simulada, sin red). Para que tu revisión sea
+independiente, no abras docs/auditorias/2026-12-12-pr26-pr27-limpieza-real.md.
+
+Lee el contexto y las 4 preguntas en docs/auditorias/2026-12-12-pr26-pr27-texto.md (debajo de la
+línea «---»). Audita `git diff d6e16f0 HEAD -- qbo/`: los PR 26 y 27 ya integrados y los cambios
+posteriores de esta rama (detección estricta del rechazo de banca en línea, fase `rechazo` en el
+diario, restauración parcial en `revertir`, negativa a aplicar un plan con nombre inactivo con
+sufijo). Además: el diario real ya cerró la cuenta 295 como conservada sin línea `rechazo`;
+¿se sigue aceptando sin reescribirla? Marca BLOQUEANTE solo con un escenario realista y concreto.
+Termina con APTO, APTO CON CAMBIOS (lista) o NO APTO (motivo).
