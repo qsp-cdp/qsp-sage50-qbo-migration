@@ -55,3 +55,11 @@ diario, restauración parcial en `revertir`, negativa a aplicar un plan con nomb
 sufijo). Además: el diario real ya cerró la cuenta 295 como conservada sin línea `rechazo`;
 ¿se sigue aceptando sin reescribirla? Marca BLOQUEANTE solo con un escenario realista y concreto.
 Termina con APTO, APTO CON CAMBIOS (lista) o NO APTO (motivo).
+
+## Gemini 4 Carbon High · resultado (hilo T3 442101d5, auditado 3fb58da)
+
+Dictamen: **APTO**, sin BLOQUEANTES ni MEDIOS. Corrió la prueba: 63 de 63. Confirma que la 295
+se acepta sin reescribirla. Dos observaciones bajas que fallan en modo seguro: un error HTTP de más
+de 600 caracteres no se reconocería como banca en línea (el script para); una cuenta conservada que
+chocara con el mapeo de Sage la detecta `crear_cuentas.py` al planear. Recuerda la vigencia de 24 h
+del plan; si vence, plan nuevo con `--conservar 347,315,295` y nueva firma.
