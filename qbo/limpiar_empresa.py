@@ -60,6 +60,8 @@ CARPETA = Path.home() / ".qsp-qbo" / "limpieza"
 PAUSA_S = 0.5
 PREFIJO_CLIENTE = "zz-viejo-"
 PREFIJO_CUENTA = "zz-viejo "
+# Lo que QBO añade al nombre de lo inactivo, según el idioma de la empresa (real en español: 12 dic).
+SUFIJOS_INACTIVO = (" (deleted)", " (eliminado)")
 
 # Subtipos de las cuentas de sistema que el cargador renombra (qbo/crear_cuentas.py, SISTEMA).
 SUBTIPOS_SISTEMA = {
@@ -367,8 +369,8 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", 
         if float(c.get("Balance") or 0) or float(c.get("BalanceWithJobs") or 0):
             bloqueos.append(f"cliente Id {c['Id']} tiene saldo")
             continue
-        if not c.get("Active", True) and nombre_de(c, "Customer").endswith(" (deleted)"):
-            bloqueos.append(f"cliente Id {c['Id']} inactivo con « (deleted)» doble: nombre original ambiguo")
+        if not c.get("Active", True) and nombre_de(c, "Customer").endswith(SUFIJOS_INACTIVO):
+            bloqueos.append(f"cliente Id {c['Id']} inactivo con sufijo de inactivo doble: nombre original ambiguo")
             continue
         paso = {"tipo": "Customer", "Id": c["Id"], "SyncToken": c["SyncToken"],
                 "antes": {"DisplayName": nombre_de(c, "Customer"), "Active": c.get("Active", True)},
@@ -401,8 +403,8 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", 
         if float(a.get("CurrentBalance") or 0) or float(a.get("CurrentBalanceWithSubAccounts") or 0):
             bloqueos.append(f"cuenta Id {a['Id']} tiene saldo")
             continue
-        if not a.get("Active", True) and nombre_de(a, "Account").endswith(" (deleted)"):
-            bloqueos.append(f"cuenta Id {a['Id']} inactiva con « (deleted)» doble: nombre original ambiguo")
+        if not a.get("Active", True) and nombre_de(a, "Account").endswith(SUFIJOS_INACTIVO):
+            bloqueos.append(f"cuenta Id {a['Id']} inactiva con sufijo de inactivo doble: nombre original ambiguo")
             continue
         pasos.append({"tipo": "Account", "Id": a["Id"], "SyncToken": a["SyncToken"],
                       "antes": {"Name": nombre_de(a, "Account"), "AcctNum": a.get("AcctNum"),
@@ -548,11 +550,13 @@ def escribir_cuenta(d, actual, cambios, nota=lambda r: None):
 
 
 def nombre_de(r, tipo):
-    """Nombre sin el « (deleted)» que QBO añade a lo inactivo. En un registro activo el nombre se
-    toma literal (puede terminar en « (deleted)» de verdad)."""
+    """Nombre sin el sufijo que QBO añade a lo inactivo (« (deleted)» en inglés, « (eliminado)» en
+    español). En un registro activo el nombre se toma literal (puede terminar así de verdad)."""
     n = r.get("DisplayName" if tipo == "Customer" else "Name", "")
-    if not r.get("Active", True) and n.endswith(" (deleted)"):
-        return n[:-len(" (deleted)")]
+    if not r.get("Active", True):
+        for s in SUFIJOS_INACTIVO:
+            if n.endswith(s):
+                return n[:-len(s)]
     return n
 
 
@@ -596,10 +600,12 @@ def actuales(datos):
 
 def preparar_aplicar(plan, datos, reg):
     """Compara TODO el plan con la empresa antes de la primera escritura. Devuelve (pendientes,
-    hechos, conflictos). Pendiente: SyncToken igual al del plan. Hecho: el diario de este plan lo
-    terminó y nadie lo tocó después. Cualquier otra cosa es conflicto y no se escribe nada."""
+    hechos, conflictos). Pendiente: SyncToken igual al del plan y sin diario. Hecho: lo escribimos
+    nosotros (SyncToken igual al último anotado) y está como pide el plan; si el diario no lo cerró
+    ('difiere' o caída tras el POST), se apunta en conciliados para cerrarlo. Lo demás es conflicto."""
     act = actuales(datos)
     pendientes, hechos, conflictos = [], 0, []
+    conciliados = []
     en_plan = {(p["tipo"], p["Id"]) for p in plan["pasos"]}
     man = {(t_, i): tok for t_, filas in plan["manifiesto"].items() for i, tok in filas.items()}
     for k, a in act.items():  # todo lo que no está en el plan debe seguir idéntico (incluidas 347, 315...)
@@ -622,12 +628,16 @@ def preparar_aplicar(plan, datos, reg):
                 conflictos.append(f"{p['tipo']} Id {p['Id']} figura hecho pero el {falla} no cuadra")
             else:
                 hechos += 1
+        elif r and r["campo"] == "despues" and r["token"] == a["SyncToken"] \
+                and not comprobar(a, p["tipo"], p["despues"]):
+            hechos += 1  # sufijo de inactivo en otro idioma (12 dic) o caída después del POST
+            conciliados.append((p, a["SyncToken"]))
         elif a["SyncToken"] == p["SyncToken"] and not r:
             pendientes.append(p)
         else:
             conflictos.append(f"{p['tipo']} Id {p['Id']} cambió desde el plan"
                               + (" (quedó a medias en una ejecución anterior)" if r else ""))
-    return pendientes, hechos, conflictos
+    return pendientes, hechos, conflictos, conciliados
 
 
 def preparar_revertir(plan, datos, reg):
@@ -950,7 +960,7 @@ def main():
             if nuevos:
                 raise qs.ErrorQBO(f"Hay {len(nuevos)} registros nuevos que el plan no tiene. Repite 'plan'.")
             reg = registro(diarios_de(c, plan["huella"]), plan["huella"])
-            pasos, ya, conflictos = preparar_aplicar(plan, datos, reg)
+            pasos, ya, conflictos, conciliados = preparar_aplicar(plan, datos, reg)
             if conflictos:
                 for x in conflictos[:20]:
                     print("  CONFLICTO " + x, file=sys.stderr)
@@ -962,6 +972,8 @@ def main():
             d.permitidos = {(x["tipo"], x["Id"]) for x in pasos}
             n_cta = sum(1 for x in pasos if x["tipo"] == "Account")
             diario = Diario(c / f"diario-{sello}-{plan['huella']}.jsonl", plan["huella"])
+            for x, token in conciliados:  # cierra en el diario lo que ya estaba bien
+                diario(fase="hecho", tipo=x["tipo"], Id=x["Id"], SyncToken=token, conciliado=True)
             print(f"Plan {plan['huella']} · ya hechos {ya} · ahora {len(pasos) - n_cta} clientes y {n_cta} cuentas "
                   f"({len(pasos) + n_cta} escrituras) · diario {diario.ruta}")
             try:

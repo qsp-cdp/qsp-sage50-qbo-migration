@@ -20,6 +20,8 @@ Cubre lo que pidieron las dos auditorías de Astra del PR #23:
  14. 'aplicar ensayo' con un último plan global se niega.
  15. Primera escritura de cuenta deja el número viejo: no se desactiva y queda anotada.
  16. Un Id intacto desaparece: verificar falla. Última línea dañada CON salto de línea: se detiene.
+ 17. Reversión en que QBO no vacía el número Z<Id>: para y el segundo intento la termina.
+ 18. Empresa en español (« (eliminado)»): el script viejo para en el 1.º; el nuevo lo cuenta hecho.
 
 Uso: python3 qbo/prueba_limpiar_simulada.py   (exit 0 = todo pasa)
 """
@@ -60,6 +62,7 @@ class Falsa:
         self.caer_en = None  # (tipo, Id, n.º de POST de ese registro) para simular una caída
         self.perder_en = None  # igual, pero QBO SÍ aplica el cambio y se pierde la respuesta
         self.ignorar_numero = None  # Id de cuenta en que QBO no quita el número en la 1.ª escritura
+        self.sufijo = " (deleted)"  # lo que QBO añade a lo inactivo
 
     def post(self, ruta, cuerpo):
         tipo = {"customer": "Customer", "account": "Account"}[ruta]
@@ -80,8 +83,11 @@ class Falsa:
             r = {k: v for k, v in r.items() if k in ("_n", "CurrentBalance", "Balance")}
         r.update(nuevo)
         r["SyncToken"] = str(int(cuerpo["SyncToken"]) + 1)
-        if tipo == "Account" and r.get("Active") is False and "Name" in r and not r["Name"].endswith(" (deleted)"):
-            r["Name"] += " (deleted)"
+        campo = "Name" if tipo == "Account" else "DisplayName"
+        if r.get("Active") is False and campo in r and not r[campo].endswith(self.sufijo):
+            r[campo] += self.sufijo
+        if r.get("Active") is True and campo in r and r[campo].endswith(self.sufijo) and campo not in nuevo:
+            r[campo] = r[campo][:-len(self.sufijo)]
         self.reg[tipo][cuerpo["Id"]] = r
         if self.perder_en == (tipo, cuerpo["Id"], r["_n"]):
             e = qs.ErrorQBO("tiempo de espera agotado"); e.status = None
@@ -417,6 +423,32 @@ def main():
         comprobar("reversión con número Z sin vaciar: para y el segundo intento la termina",
                   parada and rc == 0 and c102["Name"] == "Otros" and not c102.get("AcctNum")
                   and c102["Active"] is True, s)
+
+        # 18. Empresa en español: QBO añade « (eliminado)»; un diario 'difiere' de ese caso se reanuda
+        le.CARPETA = Path(tmp) / "limpieza7"
+        nueva_empresa()
+        EMPRESA.sufijo = " (eliminado)"
+        EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+        inicial = foto()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        primero = json.loads(sorted((le.CARPETA / "real").glob("plan-*.json"))[-1].read_text())["pasos"][0]
+        viejo = le.SUFIJOS_INACTIVO
+        le.SUFIJOS_INACTIVO = (" (deleted)",)  # como el script del 12 dic
+        rc, s = correr("aplicar", "real", "--huella", h, "--tanda", "5")
+        para = rc == 1 and "no dejó el nombre" in s and EMPRESA.posts == 1
+        le.SUFIJOS_INACTIVO = viejo
+        rc, s = correr("aplicar", "real", "--huella", h, "--tanda", "5")
+        comprobar("español: el viejo para en el 1.º; el nuevo lo cuenta hecho y sigue",
+                  para and rc == 0 and "ya hechos 1" in s and EMPRESA.reg[primero["tipo"]][primero["Id"]]["SyncToken"] == "1", s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        rc2, s2 = correr("verificar", "real", "--huella", h)
+        comprobar("español: todo y verificar pasan", rc == 0 and rc2 == 0, s + s2)
+        rc3, s3 = correr("plan", "real", "--conservar", "347")
+        comprobar("español: tras conciliar, no queda nada a medias (plan nuevo permitido)", rc3 == 0, s3)
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("español: revertir deja todo EXACTO", rc == 0 and foto() == inicial,
+                  s + str({k: (v, foto().get(k)) for k, v in inicial.items() if foto().get(k) != v}))
 
     print("\n" + ("TODO PASA" if not FALLOS else f"{len(FALLOS)} FALLAN"))
     return 0 if not FALLOS else 1
