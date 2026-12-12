@@ -26,7 +26,9 @@ Un nombre de modelo escrito en un archivo dice qué se pidió, no qué se usó:
 cuenta la configuración real de cada hilo. Proveedores y versiones de T3 Code:
 ver el registro de tareas y `docs/operations/auditor-gemini.md`.
 
-- **El orquestador** fija el alcance, escribe los encargos, los despacha él mismo
+- **El orquestador** es también coach de Isaac y líder del proyecto (Isaac,
+  2026-12-12): propone el siguiente paso, cuida las fechas del plan y explica
+  cada decisión en lenguaje llano, un paso a la vez. Fija el alcance, escribe los encargos, los despacha él mismo
   en T3 Code, comprueba cada
   resultado y cada hallazgo y pide a Isaac la palabra que toca. Lleva el registro
   de tareas y la memoria del proyecto.

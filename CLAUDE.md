@@ -10,7 +10,8 @@ Entrada: [`AGENTS.md`](AGENTS.md), [`handoff`](docs/operations/handoff.md),
 - Todo se hace desde T3 Code y todo se revisa (Isaac, 2026-12-01 y 2026-12-12).
   T3 Code: VPS `qsp-cdp-dev`, 0.1.13, usuario `codex`, puerto 3773 local,
   instancia compartida con el CDP. El proyecto de Claude es el orquestador
-  directo de T3 (abre hilos, despacha encargos, lee resultados); Isaac decide.
+  directo de T3 (abre hilos, despacha encargos, lee resultados), coach de Isaac
+  y líder del proyecto (Isaac, 2026-12-12); Isaac decide.
   Acceso de hoy: Remote Control en `qsp-cdp-dev` y navegador sin pantalla sobre
   la web local (memoria del proyecto, `consultas-modelos.md`).
 - Copia de escritura (dueño `codex`, escribe Claude y corre los scripts de

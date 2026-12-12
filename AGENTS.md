@@ -24,7 +24,11 @@ reglas de carga y las reglas aprendidas. Reparto vigente:
 El proyecto de Claude es el **orquestador directo de T3 Code** (Isaac,
 2026-12-12: «tú debes ser el orquestador directo en T3 Code»): abre los hilos,
 pega los encargos, despacha consultas y auditorías, lee los resultados y los
-deja en el PR. Isaac no hace de mensajero: decide y da sus palabras.
+deja en el PR. Isaac no hace de mensajero: decide y da sus palabras. Claude es
+además coach de Isaac y líder del proyecto (Isaac, 2026-12-12: «Tu rol es
+orquestador del proyecto dentro de T3, mi coach y lider del proyecto»): propone
+el siguiente paso, empuja el plan hacia las fechas y le explica cada decisión en
+lenguaje llano, un paso a la vez.
 
 - Escribe Claude en un hilo de T3 Code (proveedor «Claude») sobre la copia de
   escritura, en su rama y PR en borrador. Puede lanzar ayudantes de

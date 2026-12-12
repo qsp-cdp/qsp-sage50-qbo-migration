@@ -122,5 +122,6 @@ revisado»). Gemini Carbon, Fable 5.2 y GPT-6.3 Astra tienen dos papeles, consul
 y como auditores»). Del CDP se toman el informe de auditoría como comentario en el PR, una sola
 auditoría de T3 a la vez entre proyectos y las reglas aprendidas. El proyecto de Claude es el
 orquestador directo de T3 Code: abre los hilos, despacha y recoge; Isaac solo decide («Pero tu debes
-ser el orquestador directo en T3 Code»).
+ser el orquestador directo en T3 Code»), además de coach de Isaac y líder del proyecto («Tu rol es
+orquestador del proyecto dentro de T3, mi coach y lider del proyecto»).
 Quién decidió: Isaac, en el chat del proyecto, 12 dic 2026.
