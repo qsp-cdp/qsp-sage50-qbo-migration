@@ -111,12 +111,16 @@ siguen en pie.
 Quién decidió: Isaac, en el chat del proyecto («Vamos a cambiar el modelo GPT 6.2 a 6.3 Astra el
 nuevo modelo»).
 
-## 2026-12-12 Esquema de trabajo del CDP; Fable, Astra y Gemini consultores y auditores
-Contexto: Isaac mostró cómo se trabaja en el Proyecto CDP (informativo del 12 dic): Claude escribe
-desde el proyecto de Claude, T3 Code solo revisa y audita, el informe de auditoría va como
-comentario en el PR y hay una sola auditoría de T3 a la vez entre proyectos.
-Decisión: Isaac añadió que Gemini Carbon, Fable 5.2 y GPT-6.3 Astra tengan dos papeles, consultores
-y auditores («Además podemos añadir a Gemini Carbon, Fable 5.2 y Gpt 6.3 Astra con dos roles, como
-consultores y como auditores»). La adopción del esquema completo, que cambia la decisión del
-2026-12-01 (los modelos escribían en T3 Code), vale cuando Isaac integre el PR que la propone.
+## 2026-12-12 Todo desde T3 Code y todo revisado; Fable, Astra y Gemini consultores y auditores
+Contexto: Isaac mostró cómo se trabaja en el Proyecto CDP (informativo del 12 dic): allí Claude
+escribe desde el proyecto de Claude y T3 Code solo revisa y audita.
+Decisión: aquí se sigue haciendo todo desde T3 Code, como se decidió el 2026-12-01, y todo se
+revisa («Me gustaría lo hagamos todo desde T3. Este es el proyecto más importante para mi empresa.
+Toda la data va fluir desde Quickbooks y luego Pasado al CDP. Entonces necesitamos que todo esté
+revisado»). Gemini Carbon, Fable 5.2 y GPT-6.3 Astra tienen dos papeles, consultores y auditores
+(«Además podemos añadir a Gemini Carbon, Fable 5.2 y Gpt 6.3 Astra con dos roles, como consultores
+y como auditores»). Del CDP se toman el informe de auditoría como comentario en el PR, una sola
+auditoría de T3 a la vez entre proyectos y las reglas aprendidas. El proyecto de Claude es el
+orquestador directo de T3 Code: abre los hilos, despacha y recoge; Isaac solo decide («Pero tu debes
+ser el orquestador directo en T3 Code»).
 Quién decidió: Isaac, en el chat del proyecto, 12 dic 2026.

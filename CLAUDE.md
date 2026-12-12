@@ -5,20 +5,20 @@ autoridad está en [`docs/autonomy-policy.md`](docs/autonomy-policy.md).
 Entrada: [`AGENTS.md`](AGENTS.md), [`handoff`](docs/operations/handoff.md),
 [`registro`](docs/operations/task-register.md), [`flujo`](docs/operations/agent-workflow.md).
 
-## Dónde se trabaja (esquema del CDP, propuesto el 2026-12-12)
+## Dónde se trabaja
 
-- Se escribe desde los hilos del proyecto de Claude, por rama y PR en borrador.
-  T3 Code (VPS `qsp-cdp-dev`, 0.1.13, usuario `codex`, puerto 3773 local,
-  instancia compartida con el CDP) solo revisa, audita y aconseja, sobre la
-  copia de lectura `/srv/migracion-qbo/workspaces/claude/qsp-sage50-qbo-migration`
-  (dueño `claude`). La copia de escritura de `codex`
-  (`/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`) ya no se usa
-  para editar código: solo para correr, en `main`, los scripts de `qbo/` con las
-  credenciales de `codex` (`qbo/LEEME.md`). Ahí corre Claude, en un hilo de T3,
-  los ensayos en el sandbox (Isaac, 2026-12-12); la empresa real, desde la
-  consola de Isaac y con «envíalo».
-- Consultores y auditores: Fable 5.2 (ayudante de Claude de solo lectura),
-  Astra 6.3 y Gemini Carbon (T3 Code). Ver `docs/operations/reparto-modelos.md`.
+- Todo se hace desde T3 Code y todo se revisa (Isaac, 2026-12-01 y 2026-12-12).
+  T3 Code: VPS `qsp-cdp-dev`, 0.1.13, usuario `codex`, puerto 3773 local,
+  instancia compartida con el CDP. El proyecto de Claude es el orquestador
+  directo de T3 (abre hilos, despacha encargos, lee resultados); Isaac decide.
+  Acceso de hoy: Remote Control en `qsp-cdp-dev` y navegador sin pantalla sobre
+  la web local (memoria del proyecto, `consultas-modelos.md`).
+- Copia de escritura (dueño `codex`, escribe Claude y corre los scripts de
+  `qbo/`): `/srv/migracion-qbo/workspaces/codex/qsp-sage50-qbo-migration`.
+  Copia de lectura (dueño `claude`, revisores, consultores y auditores):
+  `/srv/migracion-qbo/workspaces/claude/qsp-sage50-qbo-migration`.
+- Consultores y auditores: Fable 5.2, Astra 6.3 y Gemini Carbon. Ver
+  `docs/operations/reparto-modelos.md`.
 - Los hilos de revisión y auditoría se comprueban en solo lectura antes de usarse.
 
 ## Datos fijos del proyecto

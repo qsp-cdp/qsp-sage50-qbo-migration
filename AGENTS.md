@@ -14,22 +14,31 @@
 
 ## Equipo
 
-Esquema del Proyecto CDP, propuesto el 2026-12-12 (ver `docs/decisions.md`):
-**Claude escribe desde el proyecto de Claude; T3 Code solo lee y opina.** El
-reparto vigente está en `docs/operations/reparto-modelos.md`.
+**Todo se hace desde T3 Code, en el VPS, y todo se revisa** (Isaac, 2026-12-01 y
+2026-12-12). Ahí se escribe, se revisa, se audita y se consulta; el **proyecto
+de Claude coordina**: plan, encargos, decisiones y palabras de Isaac, registro y
+comprobación de hallazgos. Del esquema del CDP se toman el informe en el PR, las
+reglas de carga y las reglas aprendidas. Reparto vigente:
+`docs/operations/reparto-modelos.md`.
 
-- Escribe un hilo del proyecto de Claude, en su rama y PR en borrador. Puede
-  lanzar ayudantes de `.claude/agents/` (máximo dos escribiendo a la vez).
-- Revisan y auditan, en hilos **nuevos de solo lectura**, Sol, Astra y Gemini
-  Carbon en T3 Code (copia de lectura, dueño `claude`) y Fable 5.2 como
-  ayudante de Claude de solo lectura (`.claude/agents/qbo-fable.md`). Antes de
-  pegar el encargo en T3 se comprueba en el hilo el modelo y el modo de
-  permisos: si dice escritura, se cambia o no se usa.
+El proyecto de Claude es el **orquestador directo de T3 Code** (Isaac,
+2026-12-12: «tú debes ser el orquestador directo en T3 Code»): abre los hilos,
+pega los encargos, despacha consultas y auditorías, lee los resultados y los
+deja en el PR. Isaac no hace de mensajero: decide y da sus palabras.
+
+- Escribe Claude en un hilo de T3 Code (proveedor «Claude») sobre la copia de
+  escritura, en su rama y PR en borrador. Puede lanzar ayudantes de
+  `.claude/agents/` (máximo dos escribiendo a la vez).
+- Revisan y auditan, en hilos **nuevos de solo lectura** sobre la copia de
+  lectura (dueño `claude`), Sol, Astra 6.3, Gemini Carbon y Fable 5.2. Antes
+  de pegar el encargo se comprueba en el hilo el modelo y el modo de permisos:
+  si dice escritura, se cambia o no se usa.
 - Fable 5.2, Astra 6.3 y Gemini Carbon tienen dos papeles: **consultores**
   antes de un paso delicado (`docs/operations/consulta-previa.md`) y
   **auditores** después. Su opinión es consejo; decide Isaac.
-- Quien escribe un cambio no lo revisa, y la auditoría que cuenta como
-  independiente es de otra familia de modelos que quien escribe.
+- Ningún PR se integra sin revisión. Quien escribe un cambio no lo revisa, y la
+  revisión que cuenta como independiente es de otra familia de modelos que
+  quien escribe.
 
 Máximo dos escritores a la vez y una sola revisión o auditoría de T3 Code a la
 vez, contada entre todos los proyectos que comparten el VPS (Isaac,

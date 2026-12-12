@@ -1,13 +1,12 @@
 # Política de autonomía de la migración
 
-Versión 2 — 2026-12-12 (propuesta; vale cuando Isaac integre su PR). Versión 1 — 2026-11-30. Copia de los niveles del CDP
+Versión 2 — 2026-12-12. Versión 1 — 2026-11-30. Copia de los niveles del CDP
 (`qsp-cdp/qsp-cdp-docs`, `docs/autonomy-policy.md` v2.2), adaptada a la migración.
 
 ## Dónde se trabaja
 
-Desde el 2026-12-12 (esquema del CDP) se escribe desde los hilos del proyecto
-de Claude y T3 Code solo lee: revisa, audita y aconseja. Los niveles valen igual
-en todas partes: un hilo con permiso de escritura no amplía lo que el encargo
+Todo se hace desde T3 Code (VPS) y se coordina desde el proyecto de Claude
+(Isaac, 2026-12-01 y 2026-12-12). Los niveles valen igual en los dos sitios: un hilo con permiso de escritura no amplía lo que el encargo
 permite, y un dictamen de un consultor o auditor no concede ningún permiso.
 
 ## Nivel 1 — Trabajo reversible dentro del encargo
