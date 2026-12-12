@@ -474,11 +474,12 @@ def registro(rutas, h):
     for r in filas:
         e = reg.setdefault((r["tipo"], r["Id"]), {"token": None, "final": False, "campo": None})
         if r["fase"] == "va":
-            e["campo"], e["final"], e["abierto"] = r["campo"], False, True
+            e["campo"], e["final"], e["abierto"], e["conservada"] = r["campo"], False, True, False
         elif not e.get("abierto"):
             raise qs.ErrorQBO(f"Diario: {r['fase']} de {r['tipo']} Id {r['Id']} sin 'va' previo. Revisarlo a mano.", 2)
         else:
             e["token"], e["final"] = r["SyncToken"], r["fase"] == "hecho"
+            e["conservada"] = bool(r.get("conservada_qbo"))
             if e["final"]:
                 e["abierto"] = False
     return reg
@@ -506,7 +507,22 @@ def leer_uno(d, tipo, id_):
     return d.get(f"{tipo.lower()}/{id_}")[tipo]
 
 
-def escribir(d, tipo, actual, cambios, nota=lambda r: None):
+class CuentaProtegida(Exception):
+    """QBO no deja desactivar la cuenta (p. ej. ligada a la banca en línea): se devolvió a su estado
+    original y se conserva."""
+    def __init__(self, registro):
+        super().__init__(f"Account Id {registro['Id']} protegida por QBO")
+        self.registro = registro
+
+
+def protegida_por_qbo(e):
+    """Rechazo de QBO a desactivar una cuenta ligada a la banca en línea (12 dic, cuenta 295)."""
+    s = str(e)
+    return getattr(e, "status", None) == 400 and '"code":"6000"' in s.replace(" ", "") and (
+        "Banca en l" in s or "online banking" in s.lower())
+
+
+def escribir(d, tipo, actual, cambios, nota=lambda r: None, antes=None):
     """nota(registro) se llama tras cada POST aceptado, para dejar el SyncToken en el diario."""
     if tipo == "Customer" and cambios.get("_borrar"):
         if d.nombre == "real":
@@ -517,13 +533,13 @@ def escribir(d, tipo, actual, cambios, nota=lambda r: None):
     elif tipo == "Customer":
         cuerpo = {"Id": actual["Id"], "SyncToken": actual["SyncToken"], "sparse": True, **cambios}
     else:
-        return escribir_cuenta(d, actual, cambios, nota)
+        return escribir_cuenta(d, actual, cambios, nota, antes)
     nueva = d.post(tipo.lower(), cuerpo)[tipo]
     nota(nueva)
     return nueva
 
 
-def escribir_cuenta(d, actual, cambios, nota=lambda r: None):
+def escribir_cuenta(d, actual, cambios, nota=lambda r: None, antes=None):
     """Ensayo del 10 dic: si la misma petición lleva Active=false, QBO desactiva la cuenta pero ignora
     el nombre y el número. Por eso van en dos escrituras: primero nombre y número con la cuenta activa
     (si estaba inactiva, se reactiva un momento) y después, si toca, desactivar."""
@@ -544,9 +560,24 @@ def escribir_cuenta(d, actual, cambios, nota=lambda r: None):
     time.sleep(PAUSA_S)
     cuerpo = {k: v for k, v in nueva.items() if k not in SOLO_LECTURA}
     cuerpo["Active"] = False
-    nueva = d.post("account", cuerpo)["Account"]
-    nota(nueva)
-    return nueva
+    try:
+        desactivada = d.post("account", cuerpo)["Account"]
+    except qs.ErrorQBO as e:
+        if antes is None or not protegida_por_qbo(e) or antes.get("Active") is False:
+            raise
+        # QBO no deja desactivarla: se le devuelven su nombre y número originales y se conserva.
+        time.sleep(PAUSA_S)
+        cuerpo = {k: v for k, v in nueva.items() if k not in SOLO_LECTURA}
+        cuerpo.update(Name=antes["Name"], Active=True)
+        if antes.get("AcctNum"):
+            cuerpo["AcctNum"] = antes["AcctNum"]
+        else:
+            cuerpo.pop("AcctNum", None)
+        restaurada = d.post("account", cuerpo)["Account"]
+        nota(restaurada)
+        raise CuentaProtegida(restaurada)
+    nota(desactivada)
+    return desactivada
 
 
 def nombre_de(r, tipo):
@@ -581,8 +612,24 @@ def ejecutar(d, pasos, diario, campo):
         if actual["SyncToken"] != p["SyncToken"]:
             raise qs.ErrorQBO(f"{p['tipo']} Id {p['Id']} cambió después de la comprobación; se detiene")
         diario(fase="va", campo=campo, **p)
-        nuevo = escribir(d, p["tipo"], actual, p[campo],
-                         lambda r, p=p: diario(fase="post", tipo=p["tipo"], Id=p["Id"], SyncToken=r["SyncToken"]))
+        try:
+            nuevo = escribir(d, p["tipo"], actual, p[campo],
+                             lambda r, p=p: diario(fase="post", tipo=p["tipo"], Id=p["Id"], SyncToken=r["SyncToken"]),
+                             p["antes"] if campo == "despues" else None)
+        except CuentaProtegida as cp:
+            r = cp.registro
+            falla = comprobar(r, "Account", {**p["antes"], "Active": True})
+            diario(fase="hecho" if not falla else "difiere", tipo="Account", Id=p["Id"], SyncToken=r["SyncToken"],
+                   conservada_qbo=True, leido={"nombre": r.get("Name"), "AcctNum": r.get("AcctNum"),
+                                               "Active": r.get("Active")})
+            if falla:
+                raise qs.ErrorQBO(f"Account Id {p['Id']}: QBO no deja desactivarla y no volvió a su {falla} original; "
+                                  "se detiene")
+            print(f"  Account Id {p['Id']} «{p['antes']['Name']}»: QBO no deja desactivarla (banca en línea); "
+                  "se dejó como estaba y se conserva")
+            hechos += 1
+            time.sleep(PAUSA_S)
+            continue
         falla = comprobar(nuevo, p["tipo"], p[campo])
         diario(fase="hecho" if not falla else "difiere", tipo=p["tipo"], Id=p["Id"], SyncToken=nuevo["SyncToken"],
                leido={"nombre": nuevo.get("DisplayName", nuevo.get("Name")), "AcctNum": nuevo.get("AcctNum"),
@@ -622,6 +669,10 @@ def preparar_aplicar(plan, datos, reg):
         a, r = act.get(k), reg.get(k)
         if a is None:
             conflictos.append(f"{p['tipo']} Id {p['Id']} ya no existe")
+        elif r and r["final"] and r.get("conservada") \
+                and not comprobar(a, p["tipo"], {**p["antes"], "Active": True}):
+            hechos += 1  # QBO no la deja desactivar; volvió a su estado original y se conserva (su
+            #              SyncToken puede cambiar con la banca en línea: basta el estado)
         elif r and r["final"] and r["campo"] == "despues" and r["token"] == a["SyncToken"]:
             falla = comprobar(a, p["tipo"], p["despues"])
             if falla:
@@ -631,7 +682,17 @@ def preparar_aplicar(plan, datos, reg):
         elif r and r["campo"] == "despues" and r["token"] == a["SyncToken"] \
                 and not comprobar(a, p["tipo"], p["despues"]):
             hechos += 1  # sufijo de inactivo en otro idioma (12 dic) o caída después del POST
-            conciliados.append((p, a["SyncToken"]))
+            conciliados.append((p, a["SyncToken"], False))
+        elif r and p["tipo"] == "Account" and r["campo"] == "despues" and r["token"] == a["SyncToken"] \
+                and p["antes"].get("Active") is not False \
+                and not comprobar(a, "Account", {**p["antes"], "Active": True}):
+            hechos += 1  # corte justo después de devolverle su estado a una cuenta protegida por QBO
+            conciliados.append((p, a["SyncToken"], True))
+        elif r and p["tipo"] == "Account" and r["campo"] == "despues" and r["token"] == a["SyncToken"] \
+                and not comprobar(a, "Account", {**p["despues"], "Active": True}):
+            # Cuenta que quedó renombrada y activa (paró entre sus dos escrituras): se continúa desde
+            # ahí con el SyncToken que dejamos nosotros.
+            pendientes.append({**p, "SyncToken": a["SyncToken"]})
         elif a["SyncToken"] == p["SyncToken"] and not r:
             pendientes.append(p)
         else:
@@ -854,8 +915,14 @@ def main():
                 if args.huella:  # contra el plan aplicado: cada paso con su «después» y nada nuevo activo
                     ult = plan_por_huella(c, args.huella)
                     act = actuales(datos)
+                    reg = registro(diarios_de(c, args.huella), args.huella)
+                    protegidas = {k[1] for k, e in reg.items() if e.get("conservada") and e["final"]}
                     for x in ult["pasos"]:
                         a = act.get((x["tipo"], x["Id"]))
+                        if a is not None and x["Id"] in protegidas and x["tipo"] == "Account":
+                            falla = comprobar(a, "Account", {**x["antes"], "Active": True})
+                            if not falla:
+                                continue  # conservada porque QBO no la deja desactivar
                         falla = "falta" if a is None else comprobar(a, x["tipo"], x["despues"])
                         if falla:
                             fallas.append(f"{x['tipo']} Id {x['Id']}: {falla} no es el aprobado")
@@ -871,7 +938,7 @@ def main():
                                     sin_numero=op["sin_numero"], borrar_datos=op["borrar_datos"])
                     for k in man.keys() - act.keys():
                         fallas.append(f"{k[0]} Id {k[1]} ya no aparece")
-                    conservar = set(ult["conservar"])
+                    conservar = set(ult["conservar"]) | protegidas
                     mio = (lambda n: n.startswith(op["prefijo"])) if op["prefijo"] else (lambda n: True)
                     act_cli = sum(1 for x in datos["listas"].get("Customer", []) if x.get("Active", True)
                                   and mio(x["DisplayName"]))
@@ -972,8 +1039,9 @@ def main():
             d.permitidos = {(x["tipo"], x["Id"]) for x in pasos}
             n_cta = sum(1 for x in pasos if x["tipo"] == "Account")
             diario = Diario(c / f"diario-{sello}-{plan['huella']}.jsonl", plan["huella"])
-            for x, token in conciliados:  # cierra en el diario lo que ya estaba bien
-                diario(fase="hecho", tipo=x["tipo"], Id=x["Id"], SyncToken=token, conciliado=True)
+            for x, token, conservada in conciliados:  # cierra en el diario lo que ya estaba bien
+                diario(fase="hecho", tipo=x["tipo"], Id=x["Id"], SyncToken=token, conciliado=True,
+                       **({"conservada_qbo": True} if conservada else {}))
             print(f"Plan {plan['huella']} · ya hechos {ya} · ahora {len(pasos) - n_cta} clientes y {n_cta} cuentas "
                   f"({len(pasos) + n_cta} escrituras) · diario {diario.ruta}")
             try:

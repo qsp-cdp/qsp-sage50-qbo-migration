@@ -145,7 +145,7 @@ consulta cuando estén las tres):
   - Nombres: el diario se escribe en JSON ASCII y se lee por LF (un nombre con U+2028 no lo rompe);
     en un registro activo el nombre se toma literal aunque termine en « (deleted)».
   - `revertir real` se niega si la empresa ya tiene transacciones o saldos: eso sería otra cosa.
-  - Pruebas con API simulada: `python3 qbo/prueba_limpiar_simulada.py` (43 comprobaciones).
+  - Pruebas con API simulada: `python3 qbo/prueba_limpiar_simulada.py` (47 comprobaciones).
   - Ejecutarlo requiere el «envíalo» de Isaac.
 
 Pendiente de decidir con Isaac (salió en la consulta): si a los clientes inactivos se les borran
@@ -162,6 +162,10 @@ la moneda base ya no es motivo para el camino B: Isaac la cambió de PAB a USD e
 - QBO añade «(deleted)» al nombre de lo inactivo; por eso se renombra antes. En la empresa real
   (en español) añade « (eliminado)»: lo descubrió la primera escritura real el 12 dic (cliente 7330,
   el script paró); el script ya acepta ambos y reanuda contando ese cliente como hecho.
+- 12 dic, segunda parada: QBO no deja desactivar la cuenta 295 «Activo no categorizado» porque
+  forma parte de la banca en línea (HTTP 400, código 6000). Quedó renombrada y activa. El script
+  ahora, ante ese rechazo, le devuelve su nombre y número originales y la conserva (anotado en el
+  diario como `conservada_qbo`), y al reanudar termina la 295 desde donde quedó.
 
 ## Plan de la empresa real (11 dic, solo lectura)
 
