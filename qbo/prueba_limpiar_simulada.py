@@ -28,6 +28,8 @@ Cubre lo que pidieron las dos auditorías de Astra del PR #23:
      6000 para); sin rechazo anotado, una cuenta que QBO dejó como antes NO se da por conservada;
      una restauración que no devuelve el número para, y 'revertir' la deja EXACTA; un plan viejo con
      un inactivo « (eliminado)» en su «antes» no se aplica.
+ 21. 'conciliar' (13 dic, cliente 7422): un 'va' sin respuesta se cierra como hecho si QBO aplicó el
+     cambio, se anula si no llegó, y para si alguien más lo tocó; después aplicar y revertir siguen.
 
 Uso: python3 qbo/prueba_limpiar_simulada.py   (exit 0 = todo pasa)
 """
@@ -610,6 +612,42 @@ def main():
                   rc == 0 and EMPRESA.posts == antes_posts and "ahora 0 clientes y 0 cuentas" in s and rc2 == 0, s + s2)
         rc, s = correr("revertir", "real", "--huella", h)
         comprobar("diario viejo (conservada sin 'rechazo'): revertir deja todo EXACTO", rc == 0 and foto() == inicial, s)
+
+        # 21. conciliar
+        for nombre_caso, flag in (("aplicado", "perder_en"), ("no llegó", "caer_en"), ("tocado", "perder_en")):
+            le.CARPETA = Path(tmp) / f"limpieza-conc-{flag}-{len(nombre_caso)}"
+            nueva_empresa()
+            EMPRESA.sufijo = " (eliminado)"
+            EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+            inicial = foto()
+            rc, s = correr("plan", "real", "--conservar", "347")
+            h = huella_de(s)
+            cliente = [x for x in json.loads(sorted((le.CARPETA / "real").glob("plan-*.json"))[-1].read_text())["pasos"]
+                       if x["tipo"] == "Customer"][1]["Id"]
+            setattr(EMPRESA, flag, ("Customer", cliente, 1))
+            rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+            setattr(EMPRESA, flag, None)
+            if nombre_caso == "tocado":
+                EMPRESA.editar("Customer", cliente, Notes="tocado")
+            rc1, s1 = correr("aplicar", "real", "--huella", h, "--todo")
+            rc2, s2 = correr("plan", "real", "--conservar", "347")
+            antes_posts = EMPRESA.posts
+            rc3, s3 = correr("conciliar", "real", "--huella", h, "--id", cliente)
+            sin_post = EMPRESA.posts == antes_posts
+            if nombre_caso == "tocado":
+                comprobar("conciliar: registro tocado por otro → para sin escribir",
+                          rc1 != 0 and rc2 == 2 and rc3 == 1 and sin_post and "a mano" in s3, s1 + s2 + s3)
+                continue
+            esperado = "anotado como hecho" if nombre_caso == "aplicado" else "anulado en el diario"
+            rc4, s4 = correr("aplicar", "real", "--huella", h, "--todo")
+            rc5, s5 = correr("verificar", "real", "--huella", h)
+            comprobar(f"conciliar ({nombre_caso}): bloqueado antes; tras conciliar, aplicar termina y verificar pasa",
+                      rc1 != 0 and rc2 == 2 and rc3 == 0 and sin_post and esperado in s3 and rc4 == 0 and rc5 == 0,
+                      s1 + s2 + s3 + s4 + s5)
+            rc6, s6 = correr("revertir", "real", "--huella", h)
+            comprobar(f"conciliar ({nombre_caso}): revertir deja todo EXACTO", rc6 == 0 and foto() == inicial, s6)
+        rc, s = correr("conciliar", "real", "--huella", h, "--id", "1")
+        comprobar("conciliar: un registro sin paso abierto no se toca", rc == 1 and "a mano" in s, s)
 
     print("\n" + ("TODO PASA" if not FALLOS else f"{len(FALLOS)} FALLAN"))
     return 0 if not FALLOS else 1
