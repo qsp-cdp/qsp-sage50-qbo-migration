@@ -491,7 +491,7 @@ def registro(rutas, h):
         e["lineas"] += 1
         if r["fase"] == "va":
             e["campo"], e["final"], e["abierto"], e["conservada"] = r["campo"], False, True, False
-            e["rechazo"], e["base"] = False, r.get("SyncToken")
+            e["rechazo"], e["base"], e["posts"] = False, r.get("SyncToken"), 0
         elif not e.get("abierto"):
             raise qs.ErrorQBO(f"Diario: {r['fase']} de {r['tipo']} Id {r['Id']} sin 'va' previo. Revisarlo a mano.", 2)
         elif r["fase"] == "rechazo":
@@ -499,6 +499,8 @@ def registro(rutas, h):
                 raise qs.ErrorQBO(f"Diario: rechazo de {r['tipo']} Id {r['Id']} fuera de lugar. Revisarlo a mano.", 2)
             e["rechazo"] = True
         else:
+            if r["fase"] == "post":
+                e["posts"] = e.get("posts", 0) + 1
             e["token"], e["final"] = r["SyncToken"], r["fase"] == "hecho"
             e["conservada"] = bool(r.get("conservada_qbo"))
             if e["final"]:
@@ -790,17 +792,24 @@ def preparar_revertir(plan, datos, reg):
     return pasos, iguales, conflictos
 
 
-def conciliar(plan, a, e, tipo):
+def conciliar(plan, a, e, tipo, id_):
     """Decide qué hacer con un registro abierto ('va' sin cierre) mirando QBO. Devuelve ('hecho',
-    token), ('anulado', None) o ('mano', motivo). Escrituras nuestras por registro: cliente 1; cuenta
-    2 (o 1 si la primera ya quedó anotada con 'post'); una cuenta protegida por QBO no se concilia."""
-    p = next(x for x in plan["pasos"] if (x["tipo"], x["Id"]) == (tipo, a["Id"]))
+    token), ('anulado', None) o ('mano', motivo). Escrituras que faltan por anotar según tipo y fase:
+    cliente 1 en total; cuenta 2 en total; menos los 'post' ya anotados en este paso. El SyncToken de
+    QBO debe ser exactamente el último anotado más las que faltan: si alguien más tocó el registro,
+    no cuadra y va a mano. Una cuenta protegida por QBO no se concilia aquí."""
+    if a.get("Id") != id_:
+        return "mano", f"QBO devolvió el Id {a.get('Id')} en vez de {id_}"
+    p = next(x for x in plan["pasos"] if (x["tipo"], x["Id"]) == (tipo, id_))
     if not e or not e.get("abierto") or e["final"]:
         return "mano", "no tiene un paso abierto en el diario"
     if e["campo"] != "despues" or e.get("rechazo") or e.get("base") is None:
         return "mano", "el paso abierto no es una aplicación simple"
+    total = 1 if tipo == "Customer" else 2
+    nuestras = total - e.get("posts", 0)
+    if nuestras < 0:
+        return "mano", "el diario tiene más escrituras de las posibles"
     base = int(e["token"] if e["token"] is not None else e["base"])
-    nuestras = 1 if tipo == "Customer" or e["token"] is not None else 2
     if not comprobar(a, tipo, p["despues"]) and int(a["SyncToken"]) == base + nuestras:
         return "hecho", a["SyncToken"]
     if e["token"] is None and e["lineas"] == 1 and a["SyncToken"] == e["base"] == p["SyncToken"] \
@@ -1079,13 +1088,12 @@ def main():
                 raise qs.ErrorQBO(f"{args.tipo} Id {args.id} no está en el plan. No se hace nada.", 2)
             reg = registro(diarios_de(c, args.huella), args.huella)
             a = leer_uno(d, args.tipo, args.id)
-            que, dato = conciliar(plan, a, reg.get(k), args.tipo)
+            que, dato = conciliar(plan, a, reg.get(k), args.tipo, args.id)
             if que == "mano":
                 print(f"{args.tipo} Id {args.id}: no se concilia ({dato}). No se escribió nada; revisarlo a mano.")
                 return 1
             diario = Diario(c / f"diario-{sello}-{args.huella}.jsonl", args.huella)
-            if que == "hecho":
-                diario(fase="post", tipo=args.tipo, Id=args.id, SyncToken=dato, conciliado_manual=True)
+            if que == "hecho":  # una sola línea: un corte no deja nada a medias
                 diario(fase="hecho", tipo=args.tipo, Id=args.id, SyncToken=dato, conciliado_manual=True,
                        leido={"nombre": a.get("DisplayName", a.get("Name")), "AcctNum": a.get("AcctNum"),
                               "Active": a.get("Active")})
