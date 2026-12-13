@@ -100,3 +100,10 @@ Decisión: de las cuentas de sistema repetidas del intento fallido se conservan 
 422) se limpian con el resto.
 Quién decidió: Isaac eligió la 347 en una tarjeta de decisión; la 315 la propuso Claude por ser la
 original (la 422 es la copia «( 422 )»). Plan de solo lectura del 11 dic sin bloqueos.
+
+## 2026-12-12 La cuenta 295 «Activo no categorizado» se conserva
+Decisión: QuickBooks no deja desactivar la 295 porque forma parte de la banca en línea (HTTP 400,
+código 6000). Se dejó con su nombre y número originales, activa, y se conserva; los planes nuevos de
+limpieza la excluyen con `--conservar 347,315,295`. Si hubiera que revertir toda la limpieza, se
+revierte primero el plan nuevo y después el 4dded91d3ad0 del 12 dic (cada huella cubre lo suyo).
+Quién decidió: Isaac, en una tarjeta de decisión («Intégralo y sigue», PR 27), tras la parada en la 295.

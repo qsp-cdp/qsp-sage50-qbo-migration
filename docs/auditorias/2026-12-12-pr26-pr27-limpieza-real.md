@@ -63,3 +63,12 @@ se acepta sin reescribirla. Dos observaciones bajas que fallan en modo seguro: u
 de 600 caracteres no se reconocería como banca en línea (el script para); una cuenta conservada que
 chocara con el mapeo de Sage la detecta `crear_cuentas.py` al planear. Recuerda la vigencia de 24 h
 del plan; si vence, plan nuevo con `--conservar 347,315,295` y nueva firma.
+
+## 13 dic · PR 30 (`conciliar`, tras el corte de T3 en el cliente 7422)
+
+- Astra ronda 3 (9f9162d): APTO CON CAMBIOS, cero BLOQUEANTES para el 7422. Pedía reanudar una
+  conciliación cortada tras 'post', no atribuirse tokens ajenos y comprobar el Id. Aplicado.
+- Astra ronda 4 (a59b5d1): APTO. Riesgo bajo (cuenta desactivada sin 'post'): aplicado en aae7f00.
+- Gemini 4 Carbon (hilo 1cc7ed2b, aae7f00): APTO, 74 de 74. Baja: `reusar` del sandbox tras un
+  diario de `conciliar`. Matices del plan nuevo con `--conservar 347,315,295`: aplicar y verificar sin
+  demora (un cambio de SyncToken de la 295 los para sin escribir); revertir primero el plan nuevo.
