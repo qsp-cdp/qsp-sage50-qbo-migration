@@ -21,6 +21,12 @@ EMPRESA REAL (requiere el «envíalo» de Isaac, docs/autonomy-policy.md):
     python3 qbo/limpiar_empresa.py aplicar real --huella <huella> --tanda 5
     python3 qbo/limpiar_empresa.py aplicar real --huella <huella> --todo
     python3 qbo/limpiar_empresa.py revertir real --huella <huella>
+    python3 qbo/limpiar_empresa.py conciliar real --huella <huella> --id <Id> [--tipo Account]
+'conciliar' cierra en el diario un registro que quedó con 'va' y sin respuesta (proceso muerto a mitad
+de una escritura): solo lee QBO y solo escribe en el diario. Si QBO lo tiene exactamente como pide el
+plan y su SyncToken es el de antes más lo que escribimos nosotros, lo da por hecho; si sigue intacto
+(mismo SyncToken, estado de antes), anula esa línea para que 'aplicar' lo vuelva a intentar; si no,
+para y hay que mirarlo a mano.
 'aplicar real' exige la huella del último plan (menos de 24 h; la huella cubre el plan entero) y
 --tanda N o --todo; usa solo las opciones guardadas en el plan. Antes de la primera escritura compara
 el plan entero con la empresa: cualquier registro cambiado o nuevo para todo sin escribir nada.
@@ -468,16 +474,24 @@ def registro(rutas, h):
     for ruta in rutas:
         for r in leer_diario(ruta):
             if r.get("huella") != h or r.get("tipo") not in ("Customer", "Account") \
-                    or r.get("fase") not in ("va", "post", "hecho", "difiere", "rechazo"):
+                    or r.get("fase") not in ("va", "post", "hecho", "difiere", "rechazo", "anulado"):
                 raise qs.ErrorQBO(f"{ruta.name}: línea ajena al plan {h}. Revisarlo a mano.", 2)
             filas.append(r)
     filas.sort(key=lambda r: r["t"])
     reg = {}
     for r in filas:
-        e = reg.setdefault((r["tipo"], r["Id"]), {"token": None, "final": False, "campo": None})
+        k = (r["tipo"], r["Id"])
+        if r["fase"] == "anulado":  # 'conciliar': un 'va' solitario cuya escritura nunca llegó a QBO
+            e = reg.get(k)
+            if not e or not e.get("abierto") or e["token"] is not None or e["lineas"] != 1:
+                raise qs.ErrorQBO(f"Diario: anulado de {r['tipo']} Id {r['Id']} fuera de lugar. Revisarlo a mano.", 2)
+            del reg[k]
+            continue
+        e = reg.setdefault(k, {"token": None, "final": False, "campo": None, "lineas": 0})
+        e["lineas"] += 1
         if r["fase"] == "va":
             e["campo"], e["final"], e["abierto"], e["conservada"] = r["campo"], False, True, False
-            e["rechazo"] = False
+            e["rechazo"], e["base"], e["posts"] = False, r.get("SyncToken"), 0
         elif not e.get("abierto"):
             raise qs.ErrorQBO(f"Diario: {r['fase']} de {r['tipo']} Id {r['Id']} sin 'va' previo. Revisarlo a mano.", 2)
         elif r["fase"] == "rechazo":
@@ -485,6 +499,8 @@ def registro(rutas, h):
                 raise qs.ErrorQBO(f"Diario: rechazo de {r['tipo']} Id {r['Id']} fuera de lugar. Revisarlo a mano.", 2)
             e["rechazo"] = True
         else:
+            if r["fase"] == "post":
+                e["posts"] = e.get("posts", 0) + 1
             e["token"], e["final"] = r["SyncToken"], r["fase"] == "hecho"
             e["conservada"] = bool(r.get("conservada_qbo"))
             if e["final"]:
@@ -776,6 +792,37 @@ def preparar_revertir(plan, datos, reg):
     return pasos, iguales, conflictos
 
 
+def conciliar(plan, a, e, tipo, id_):
+    """Decide qué hacer con un registro abierto ('va' sin cierre) mirando QBO. Devuelve ('hecho',
+    token), ('anulado', None) o ('mano', motivo). Escrituras que faltan por anotar según tipo y fase:
+    cliente 1 en total; cuenta 2 en total; menos los 'post' ya anotados en este paso. El SyncToken de
+    QBO debe ser exactamente el último anotado más las que faltan: si alguien más tocó el registro,
+    no cuadra y va a mano. Una cuenta protegida por QBO no se concilia aquí."""
+    if a.get("Id") != id_:
+        return "mano", f"QBO devolvió el Id {a.get('Id')} en vez de {id_}"
+    p = next(x for x in plan["pasos"] if (x["tipo"], x["Id"]) == (tipo, id_))
+    if not e or not e.get("abierto") or e["final"]:
+        return "mano", "no tiene un paso abierto en el diario"
+    if e["campo"] != "despues" or e.get("rechazo") or e.get("base") is None:
+        return "mano", "el paso abierto no es una aplicación simple"
+    total = 1 if tipo == "Customer" else 2
+    nuestras = total - e.get("posts", 0)
+    if nuestras < 0:
+        return "mano", "el diario tiene más escrituras de las posibles"
+    base = int(e["token"] if e["token"] is not None else e["base"])
+    if tipo == "Account" and nuestras == 2 and not comprobar(a, tipo, p["despues"]):
+        # el script anota la 1.ª escritura antes de mandar la 2.ª: desactivada sin ningún 'post' no
+        # cuadra con nuestra forma de escribir (Astra, ronda 4)
+        return "mano", "cuenta desactivada sin ninguna escritura anotada"
+    if not comprobar(a, tipo, p["despues"]) and int(a["SyncToken"]) == base + nuestras:
+        return "hecho", a["SyncToken"]
+    if e["token"] is None and e["lineas"] == 1 and a["SyncToken"] == e["base"] == p["SyncToken"] \
+            and not comprobar(a, tipo, p["antes"]):
+        return "anulado", None
+    return "mano", (f"QBO lo tiene con SyncToken {a['SyncToken']} (esperado {base + nuestras} si se escribió, "
+                    f"{e['base']} si no) y {'como pide el plan' if not comprobar(a, tipo, p['despues']) else 'en otro estado'}")
+
+
 def ultimo(c, patron):
     archivos = sorted(c.glob(patron))
     if not archivos:
@@ -890,7 +937,7 @@ def positivo(texto):
 def main():
     p = argparse.ArgumentParser(description="Limpieza de restos en una empresa de QuickBooks")
     p.add_argument("modo", choices=["inventario", "plan", "aplicar", "revertir", "verificar", "sembrar", "reusar",
-                                     "sistema"])
+                                     "sistema", "conciliar"])
     p.add_argument("destino", choices=["sandbox", "real", "ensayo"],
                    help="'ensayo' = sandbox limitado a lo sembrado (atajo de --prefijo ensayo-)")
     p.add_argument("--conservar", default="", help="Ids de cuentas de sistema a conservar, separados por coma")
@@ -898,6 +945,8 @@ def main():
     p.add_argument("--todo", action="store_true", help="con 'aplicar real': todo lo pendiente (sin --tanda)")
     p.add_argument("--prefijo", default="", help="solo sandbox: limpiar solo lo sembrado con este prefijo")
     p.add_argument("--revisado", default="", help="entidades no consultables revisadas a mano, separadas por coma")
+    p.add_argument("--id", default="", help="con 'conciliar': Id del registro abierto")
+    p.add_argument("--tipo", choices=["Customer", "Account"], default="Customer", help="con 'conciliar'")
     p.add_argument("--huella", default="", help="huella del plan aprobado (obligatoria en la real para aplicar y revertir)")
     p.add_argument("--borrar-datos", action="store_true",
                    help="borrar también correo, teléfono, dirección y nombres de los clientes viejos")
@@ -1030,6 +1079,36 @@ def main():
                 print("  aviso   " + b)
             print(f"Plan guardado: {ruta}. Modo plan: no se escribió nada.")
             return 1 if plan["bloqueos"] else 0
+
+        if args.modo == "conciliar":
+            if not args.huella or not args.id:
+                raise qs.ErrorQBO("'conciliar' necesita --huella y --id. No se hace nada.", 2)
+            cerrojo = bloquear(c)
+            plan = plan_por_huella(c, args.huella)
+            if plan["realm_id"] != d.realm:
+                raise qs.ErrorQBO("El plan es de otra empresa. No se hace nada.", 2)
+            k = (args.tipo, args.id)
+            if k not in {(x["tipo"], x["Id"]) for x in plan["pasos"]}:
+                raise qs.ErrorQBO(f"{args.tipo} Id {args.id} no está en el plan. No se hace nada.", 2)
+            reg = registro(diarios_de(c, args.huella), args.huella)
+            a = leer_uno(d, args.tipo, args.id)
+            que, dato = conciliar(plan, a, reg.get(k), args.tipo, args.id)
+            if que == "mano":
+                print(f"{args.tipo} Id {args.id}: no se concilia ({dato}). No se escribió nada; revisarlo a mano.")
+                return 1
+            diario = Diario(c / f"diario-{sello}-{args.huella}.jsonl", args.huella)
+            if que == "hecho":  # una sola línea: un corte no deja nada a medias
+                diario(fase="hecho", tipo=args.tipo, Id=args.id, SyncToken=dato, conciliado_manual=True,
+                       leido={"nombre": a.get("DisplayName", a.get("Name")), "AcctNum": a.get("AcctNum"),
+                              "Active": a.get("Active")})
+                print(f"{args.tipo} Id {args.id}: QBO ya lo tiene como pide el plan (SyncToken {dato}); "
+                      "anotado como hecho en el diario.")
+            else:
+                diario(fase="anulado", tipo=args.tipo, Id=args.id, conciliado_manual=True)
+                print(f"{args.tipo} Id {args.id}: QBO no llegó a cambiarlo; anulado en el diario, 'aplicar' "
+                      "lo volverá a intentar.")
+            diario.cerrar()
+            return 0
 
         if args.modo == "aplicar":
             cerrojo = bloquear(c)
