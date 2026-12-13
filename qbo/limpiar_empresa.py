@@ -810,6 +810,10 @@ def conciliar(plan, a, e, tipo, id_):
     if nuestras < 0:
         return "mano", "el diario tiene más escrituras de las posibles"
     base = int(e["token"] if e["token"] is not None else e["base"])
+    if tipo == "Account" and nuestras == 2 and not comprobar(a, tipo, p["despues"]):
+        # el script anota la 1.ª escritura antes de mandar la 2.ª: desactivada sin ningún 'post' no
+        # cuadra con nuestra forma de escribir (Astra, ronda 4)
+        return "mano", "cuenta desactivada sin ninguna escritura anotada"
     if not comprobar(a, tipo, p["despues"]) and int(a["SyncToken"]) == base + nuestras:
         return "hecho", a["SyncToken"]
     if e["token"] is None and e["lineas"] == 1 and a["SyncToken"] == e["base"] == p["SyncToken"] \
