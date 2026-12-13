@@ -145,7 +145,7 @@ consulta cuando estén las tres):
   - Nombres: el diario se escribe en JSON ASCII y se lee por LF (un nombre con U+2028 no lo rompe);
     en un registro activo el nombre se toma literal aunque termine en « (deleted)».
   - `revertir real` se niega si la empresa ya tiene transacciones o saldos: eso sería otra cosa.
-  - Pruebas con API simulada: `python3 qbo/prueba_limpiar_simulada.py` (39 comprobaciones).
+  - Pruebas con API simulada: `python3 qbo/prueba_limpiar_simulada.py` (73 comprobaciones).
   - Ejecutarlo requiere el «envíalo» de Isaac.
 
 Pendiente de decidir con Isaac (salió en la consulta): si a los clientes inactivos se les borran
@@ -159,7 +159,25 @@ la moneda base ya no es motivo para el camino B: Isaac la cambió de PAB a USD e
   prueba activos y balance sin cambio (147,429.32).
 - `reusar`: el nombre y el número quedaron libres (se creó un cliente y una cuenta con ellos).
 - Segunda siembra: 19 de 19 escrituras y `revertir` las deshizo todas (19 de 19).
-- QBO añade «(deleted)» al nombre de lo inactivo; por eso se renombra antes.
+- QBO añade «(deleted)» al nombre de lo inactivo; por eso se renombra antes. En la empresa real
+  (en español) añade « (eliminado)»: lo descubrió la primera escritura real el 12 dic (cliente 7330,
+  el script paró); el script ya acepta ambos y reanuda contando ese cliente como hecho.
+- 12 dic, segunda parada: QBO no deja desactivar la cuenta 295 «Activo no categorizado» porque
+  forma parte de la banca en línea (HTTP 400, código 6000). Quedó renombrada y activa. El script
+  ahora, ante ese rechazo, le devuelve su nombre y número originales y la conserva (anotado en el
+  diario como `conservada_qbo`), y al reanudar termina la 295 desde donde quedó.
+- 12 dic, auditoría de Astra 6.3 (T3 Code) de los PR 26 y 27: APTO CON CAMBIOS, sin bloqueantes.
+  Aplicados: solo cuenta como banca en línea el JSON de QBO con únicamente errores 6000 y el texto
+  «No puede eliminar esta cuenta … Banca en línea»; el rechazo se anota en el diario (fase `rechazo`)
+  antes de restaurar, y sin esa línea una cuenta que quedó como antes no se da por conservada;
+  `revertir` admite la restauración que devolvió el nombre pero no el número; `aplicar` se niega si
+  el plan guarda un nombre inactivo con el sufijo de QBO (plan hecho antes del PR 26).
+- 12 dic 19:18 UTC, corrida `--todo` desde T3 Code: T3 mató el proceso al cerrar el turno del hilo
+  (aun con setsid y nohup). Quedaron 93 clientes hechos y el cliente 7422 con 'va' y sin respuesta.
+  Con un 'va' abierto, `aplicar` y `plan` se niegan (a propósito). `conciliar real --huella H --id N`
+  cierra ese registro mirando QBO: hecho si está como pide el plan con SyncToken = el de antes + 1
+  (cliente), anulado si sigue intacto, y si no, a mano. Solo lee QBO y solo escribe en el diario.
+  En T3 las corridas largas van en primer plano y por tandas.
 
 ## Plan de la empresa real (11 dic, solo lectura)
 

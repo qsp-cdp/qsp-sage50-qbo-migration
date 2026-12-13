@@ -5,7 +5,7 @@ prueba_limpiar_simulada.py · Pruebas de limpiar_empresa.py contra una API simul
 
 Cubre lo que pidieron las dos auditorías de Astra del PR #23:
   1. Si cambia el ÚLTIMO registro del plan (fuera de la tanda), 'aplicar --tanda 1' no hace ningún POST.
-  2. Caída entre las dos escrituras de una cuenta: reanudar se niega; 'revertir' la deshace.
+  2. Caída entre las dos escrituras de una cuenta: reanudar la termina; 'revertir' la deshace.
   3. Edición humana después de la limpieza: 'revertir' para sin escribir nada.
   4. Huella falsa, plan alterado, falta --tanda/--todo, opciones al aplicar, escritura fuera del plan.
   5. Ciclo normal: tanda, todo, verificar --huella y revertir.
@@ -20,6 +20,17 @@ Cubre lo que pidieron las dos auditorías de Astra del PR #23:
  14. 'aplicar ensayo' con un último plan global se niega.
  15. Primera escritura de cuenta deja el número viejo: no se desactiva y queda anotada.
  16. Un Id intacto desaparece: verificar falla. Última línea dañada CON salto de línea: se detiene.
+ 17. Reversión en que QBO no vacía el número Z<Id>: para y el segundo intento la termina.
+ 18. Empresa en español (« (eliminado)»): el script viejo para en el 1.º; el nuevo lo cuenta hecho.
+ 19. Cuenta ligada a la banca en línea (QBO no deja desactivarla): vuelve a su estado y se conserva;
+     también si una corrida vieja la dejó renombrada y activa.
+ 20. Auditoría de Astra 6.3 a los PR 26 y 27: solo el rechazo exacto de banca en línea cuenta (otro
+     6000 para); sin rechazo anotado, una cuenta que QBO dejó como antes NO se da por conservada;
+     una restauración que no devuelve el número para, y 'revertir' la deja EXACTA; un plan viejo con
+     un inactivo « (eliminado)» en su «antes» no se aplica.
+ 21. 'conciliar' (13 dic, cliente 7422): un 'va' sin respuesta se cierra como hecho si QBO aplicó el
+     cambio, se anula si no llegó, y para si alguien más lo tocó; después aplicar y revertir siguen.
+     También: cliente con 'post' sin 'hecho' (con y sin cambio ajeno) y cuentas en sus dos escrituras.
 
 Uso: python3 qbo/prueba_limpiar_simulada.py   (exit 0 = todo pasa)
 """
@@ -60,6 +71,12 @@ class Falsa:
         self.caer_en = None  # (tipo, Id, n.º de POST de ese registro) para simular una caída
         self.perder_en = None  # igual, pero QBO SÍ aplica el cambio y se pierde la respuesta
         self.ignorar_numero = None  # Id de cuenta en que QBO no quita el número en la 1.ª escritura
+        self.sufijo = " (deleted)"  # lo que QBO añade a lo inactivo
+        self.banca = set()  # Ids de cuentas que QBO no deja desactivar (banca en línea)
+        self.texto_banca = ("No puede eliminar esta cuenta debido a que forma parte de la característica "
+                            "Banca en línea.")
+        self.ignorar_cambios = set()  # Ids en que QBO acepta el POST pero no aplica nada
+        self.no_poner_numero = set()  # Ids en que QBO no repone un número pedido
 
     def post(self, ruta, cuerpo):
         tipo = {"customer": "Customer", "account": "Account"}[ruta]
@@ -67,21 +84,36 @@ class Falsa:
         if cuerpo["SyncToken"] != r["SyncToken"]:
             e = qs.ErrorQBO("HTTP 400 stale object"); e.status = 400
             raise e
+        if tipo == "Account" and cuerpo["Id"] in self.banca and cuerpo.get("Active") is False:
+            cuerpo_err = json.dumps({"Fault": {"Error": [{"Message": "Se produjo un error", "Detail":
+                                    "Error de validación comercial: " + self.texto_banca, "code": "6000"}]}},
+                                    ensure_ascii=False)
+            e = qs.ErrorQBO("Escritura en la empresa real: HTTP 400. " + cuerpo_err)
+            e.status, e.cuerpo = 400, cuerpo_err
+            raise e
         self.posts += 1
         r.setdefault("_n", 0)
         r["_n"] += 1
         if self.caer_en == (tipo, cuerpo["Id"], r["_n"]):
             e = qs.ErrorQBO("HTTP 500 simulado"); e.status = 500
             raise e
+        if cuerpo["Id"] in self.ignorar_cambios:
+            r["SyncToken"] = str(int(cuerpo["SyncToken"]) + 1)
+            return {tipo: copy.deepcopy(r)}
         nuevo = {k: v for k, v in cuerpo.items() if k not in ("sparse", "_n")}
+        if cuerpo["Id"] in self.no_poner_numero and nuevo.get("AcctNum"):
+            del nuevo["AcctNum"]
         if self.ignorar_numero == cuerpo["Id"] and "AcctNum" not in nuevo:
             nuevo["AcctNum"] = r.get("AcctNum")
         if not cuerpo.get("sparse"):
             r = {k: v for k, v in r.items() if k in ("_n", "CurrentBalance", "Balance")}
         r.update(nuevo)
         r["SyncToken"] = str(int(cuerpo["SyncToken"]) + 1)
-        if tipo == "Account" and r.get("Active") is False and "Name" in r and not r["Name"].endswith(" (deleted)"):
-            r["Name"] += " (deleted)"
+        campo = "Name" if tipo == "Account" else "DisplayName"
+        if r.get("Active") is False and campo in r and not r[campo].endswith(self.sufijo):
+            r[campo] += self.sufijo
+        if r.get("Active") is True and campo in r and r[campo].endswith(self.sufijo) and campo not in nuevo:
+            r[campo] = r[campo][:-len(self.sufijo)]
         self.reg[tipo][cuerpo["Id"]] = r
         if self.perder_en == (tipo, cuerpo["Id"], r["_n"]):
             e = qs.ErrorQBO("tiempo de espera agotado"); e.status = None
@@ -237,8 +269,9 @@ def main():
         EMPRESA.caer_en = None
         antes = EMPRESA.posts
         rc, s = correr("aplicar", "real", "--huella", h, "--todo")
-        comprobar("reanudar con cuenta a medias: conflicto, cero POST",
-                  rc != 0 and EMPRESA.posts == antes and "a medias" in s, s)
+        c102 = EMPRESA.reg["Account"]["102"]
+        comprobar("reanudar con cuenta a medias (renombrada y activa, token nuestro): la termina",
+                  rc == 0 and c102["Active"] is False and c102["Name"].startswith("zz-viejo 102"), s)
         rc, s = correr("revertir", "real", "--huella", h)
         cta = EMPRESA.reg["Account"]["102"]
         comprobar("revertir deshace también la cuenta a medias",
@@ -417,6 +450,257 @@ def main():
         comprobar("reversión con número Z sin vaciar: para y el segundo intento la termina",
                   parada and rc == 0 and c102["Name"] == "Otros" and not c102.get("AcctNum")
                   and c102["Active"] is True, s)
+
+        # 18. Empresa en español: QBO añade « (eliminado)»; un diario 'difiere' de ese caso se reanuda
+        le.CARPETA = Path(tmp) / "limpieza7"
+        nueva_empresa()
+        EMPRESA.sufijo = " (eliminado)"
+        EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+        inicial = foto()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        primero = json.loads(sorted((le.CARPETA / "real").glob("plan-*.json"))[-1].read_text())["pasos"][0]
+        viejo = le.SUFIJOS_INACTIVO
+        le.SUFIJOS_INACTIVO = (" (deleted)",)  # como el script del 12 dic
+        rc, s = correr("aplicar", "real", "--huella", h, "--tanda", "5")
+        para = rc == 1 and "no dejó el nombre" in s and EMPRESA.posts == 1
+        le.SUFIJOS_INACTIVO = viejo
+        rc, s = correr("aplicar", "real", "--huella", h, "--tanda", "5")
+        comprobar("español: el viejo para en el 1.º; el nuevo lo cuenta hecho y sigue",
+                  para and rc == 0 and "ya hechos 1" in s and EMPRESA.reg[primero["tipo"]][primero["Id"]]["SyncToken"] == "1", s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        rc2, s2 = correr("verificar", "real", "--huella", h)
+        comprobar("español: todo y verificar pasan", rc == 0 and rc2 == 0, s + s2)
+        rc3, s3 = correr("plan", "real", "--conservar", "347")
+        comprobar("español: tras conciliar, no queda nada a medias (plan nuevo permitido)", rc3 == 0, s3)
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("español: revertir deja todo EXACTO", rc == 0 and foto() == inicial,
+                  s + str({k: (v, foto().get(k)) for k, v in inicial.items() if foto().get(k) != v}))
+
+        # 19. Cuenta de banca en línea
+        le.CARPETA = Path(tmp) / "limpieza8"
+        nueva_empresa()
+        EMPRESA.sufijo = " (eliminado)"
+        EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+        EMPRESA.banca = {"101"}
+        inicial = foto()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        viejo = le.protegida_por_qbo
+        le.protegida_por_qbo = lambda e: False  # como el script del 12 dic: para en el rechazo
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        c101 = EMPRESA.reg["Account"]["101"]
+        para = rc == 1 and c101["Name"] == "zz-viejo 101" and c101["Active"] is True
+        le.protegida_por_qbo = viejo
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        c101 = EMPRESA.reg["Account"]["101"]
+        comprobar("banca en línea: la corrida vieja para; la nueva la deja como estaba y termina",
+                  para and rc == 0 and c101["Name"] == "Gastos" and c101["AcctNum"] == "1101"
+                  and c101["Active"] is True and "se conserva" in s, s)
+        EMPRESA.editar("Account", "101", CurrentBalance=0)  # el feed del banco toca la cuenta
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        comprobar("banca en línea: reanudar no la vuelve a tocar", rc == 0 and "ahora 0 clientes y 0 cuentas" in s, s)
+        rc, s = correr("verificar", "real", "--huella", h)
+        comprobar("banca en línea: verificar acepta la conservada", rc == 0, s)
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("banca en línea: revertir deja todo EXACTO", rc == 0 and foto() == inicial, s)
+
+        # 20. Auditoría de Astra 6.3
+        def err400(detalle, code="6000"):
+            c = json.dumps({"Fault": {"Error": [{"Message": "Se produjo un error", "Detail": detalle, "code": code}]}})
+            e = qs.ErrorQBO("HTTP 400. " + c)
+            e.status, e.cuerpo = 400, c
+            return e
+        exacto = "Error de validación comercial: No puede eliminar esta cuenta debido a que forma parte de la característica Banca en línea."
+        comprobar("detección: el rechazo exacto sí cuenta", le.protegida_por_qbo(err400(exacto)))
+        comprobar("detección: otro 6000 que menciona la banca en línea no cuenta",
+                  not le.protegida_por_qbo(err400("La conciliación de Banca en línea está en curso.")))
+        comprobar("detección: el mismo texto con otro código no cuenta", not le.protegida_por_qbo(err400(exacto, "6190")))
+        e = err400(exacto); e.status = 500
+        comprobar("detección: el mismo texto con otro HTTP no cuenta", not le.protegida_por_qbo(e))
+        dos = json.dumps({"Fault": {"Error": [{"Detail": exacto, "code": "6000"}, {"Detail": "Otra cosa", "code": "6000"}]}})
+        e = qs.ErrorQBO("HTTP 400. " + dos); e.status, e.cuerpo = 400, dos
+        comprobar("detección: un segundo error distinto en la misma respuesta no cuenta", not le.protegida_por_qbo(e))
+        e = qs.ErrorQBO("HTTP 400. " + exacto + ' "code":"6000"'); e.status = 400
+        comprobar("detección: texto sin JSON no cuenta", not le.protegida_por_qbo(e))
+
+        le.CARPETA = Path(tmp) / "limpieza9"
+        nueva_empresa()
+        EMPRESA.sufijo = " (eliminado)"
+        EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+        EMPRESA.banca = {"101"}
+        EMPRESA.texto_banca = "La conciliación de Banca en línea está en curso."
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        c101 = EMPRESA.reg["Account"]["101"]
+        comprobar("otro 6000 de banca en línea: para sin restaurar ni conservar",
+                  rc == 1 and c101["Name"] == "zz-viejo 101" and c101["Active"] is True and "se conserva" not in s, s)
+
+        le.CARPETA = Path(tmp) / "limpieza10"
+        nueva_empresa()
+        EMPRESA.sufijo = " (eliminado)"
+        EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+        EMPRESA.ignorar_cambios = {"101"}
+        inicial = foto()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        para = rc == 1 and EMPRESA.reg["Account"]["101"]["Name"] == "Gastos"
+        EMPRESA.ignorar_cambios = set()
+        antes_posts = EMPRESA.posts
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        comprobar("QBO acepta e ignora la 1.ª escritura: al reanudar NO se da por conservada (cero POST)",
+                  para and rc != 0 and EMPRESA.posts == antes_posts and "101" in s and "se conserva" not in s, s)
+        rc, s = correr("verificar", "real", "--huella", h)
+        comprobar("QBO acepta e ignora la 1.ª escritura: verificar no la acepta", rc != 0, s)
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("QBO acepta e ignora la 1.ª escritura: revertir deja todo EXACTO", rc == 0 and foto() == inicial, s)
+
+        le.CARPETA = Path(tmp) / "limpieza11"
+        nueva_empresa()
+        EMPRESA.sufijo = " (eliminado)"
+        EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+        EMPRESA.banca = {"101"}
+        EMPRESA.no_poner_numero = {"101"}
+        inicial = foto()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        c101 = EMPRESA.reg["Account"]["101"]
+        diario = "".join(x.read_text() for x in (le.CARPETA / "real").glob("diario-*.jsonl"))
+        comprobar("restauración sin número: para, con el rechazo anotado en el diario",
+                  rc == 1 and c101["Name"] == "Gastos" and not c101.get("AcctNum") and '"fase": "rechazo"' in diario, s)
+        EMPRESA.no_poner_numero = set()
+        antes_posts = EMPRESA.posts
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        comprobar("restauración sin número: reanudar para con cero POST", rc != 0 and EMPRESA.posts == antes_posts, s)
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("restauración sin número: revertir deja todo EXACTO", rc == 0 and foto() == inicial,
+                  s + str({k: (v, foto().get(k)) for k, v in inicial.items() if foto().get(k) != v}))
+
+        le.CARPETA = Path(tmp) / "limpieza12"
+        nueva_empresa()
+        EMPRESA.sufijo = " (eliminado)"
+        EMPRESA.reg["Account"]["102"].update(Name="Otros (eliminado)", Active=False)
+        viejo = le.SUFIJOS_INACTIVO
+        le.SUFIJOS_INACTIVO = (" (deleted)",)  # plan hecho con el script anterior al PR 26
+        rc, s = correr("plan", "real", "--conservar", "347")
+        le.SUFIJOS_INACTIVO = viejo
+        h = huella_de(s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        comprobar("plan viejo con un inactivo « (eliminado)» en su «antes»: aplicar se niega, cero POST",
+                  rc != 0 and EMPRESA.posts == 0 and "Account Id 102" in s, s)
+
+        # Diario de la corrida real del 12 dic (PR 27): 295 cerrada como conservada SIN línea 'rechazo'
+        le.CARPETA = Path(tmp) / "limpieza13"
+        nueva_empresa()
+        EMPRESA.sufijo = " (eliminado)"
+        EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+        EMPRESA.banca = {"101"}
+        inicial = foto()
+        rc, s = correr("plan", "real", "--conservar", "347")
+        h = huella_de(s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        for ruta in (le.CARPETA / "real").glob("diario-*.jsonl"):
+            lineas = [x for x in ruta.read_text().splitlines(True) if '"fase": "rechazo"' not in x]
+            ruta.chmod(0o600)
+            ruta.write_text("".join(lineas))
+        antes_posts = EMPRESA.posts
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        rc2, s2 = correr("verificar", "real", "--huella", h)
+        comprobar("diario viejo (conservada sin 'rechazo'): reanudar no escribe y verificar pasa",
+                  rc == 0 and EMPRESA.posts == antes_posts and "ahora 0 clientes y 0 cuentas" in s and rc2 == 0, s + s2)
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("diario viejo (conservada sin 'rechazo'): revertir deja todo EXACTO", rc == 0 and foto() == inicial, s)
+
+        # 21. conciliar
+        for nombre_caso, flag in (("aplicado", "perder_en"), ("no llegó", "caer_en"), ("tocado", "perder_en")):
+            le.CARPETA = Path(tmp) / f"limpieza-conc-{flag}-{len(nombre_caso)}"
+            nueva_empresa()
+            EMPRESA.sufijo = " (eliminado)"
+            EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+            inicial = foto()
+            rc, s = correr("plan", "real", "--conservar", "347")
+            h = huella_de(s)
+            cliente = [x for x in json.loads(sorted((le.CARPETA / "real").glob("plan-*.json"))[-1].read_text())["pasos"]
+                       if x["tipo"] == "Customer"][1]["Id"]
+            setattr(EMPRESA, flag, ("Customer", cliente, 1))
+            rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+            setattr(EMPRESA, flag, None)
+            if nombre_caso == "tocado":
+                EMPRESA.editar("Customer", cliente, Notes="tocado")
+            rc1, s1 = correr("aplicar", "real", "--huella", h, "--todo")
+            rc2, s2 = correr("plan", "real", "--conservar", "347")
+            antes_posts = EMPRESA.posts
+            rc3, s3 = correr("conciliar", "real", "--huella", h, "--id", cliente)
+            sin_post = EMPRESA.posts == antes_posts
+            if nombre_caso == "tocado":
+                comprobar("conciliar: registro tocado por otro → para sin escribir",
+                          rc1 != 0 and rc2 == 2 and rc3 == 1 and sin_post and "a mano" in s3, s1 + s2 + s3)
+                continue
+            esperado = "anotado como hecho" if nombre_caso == "aplicado" else "anulado en el diario"
+            rc4, s4 = correr("aplicar", "real", "--huella", h, "--todo")
+            rc5, s5 = correr("verificar", "real", "--huella", h)
+            comprobar(f"conciliar ({nombre_caso}): bloqueado antes; tras conciliar, aplicar termina y verificar pasa",
+                      rc1 != 0 and rc2 == 2 and rc3 == 0 and sin_post and esperado in s3 and rc4 == 0 and rc5 == 0,
+                      s1 + s2 + s3 + s4 + s5)
+            rc6, s6 = correr("revertir", "real", "--huella", h)
+            comprobar(f"conciliar ({nombre_caso}): revertir deja todo EXACTO", rc6 == 0 and foto() == inicial, s6)
+        rc, s = correr("conciliar", "real", "--huella", h, "--id", "1")
+        comprobar("conciliar: un registro sin paso abierto no se toca", rc == 1 and "a mano" in s, s)
+
+        # 21b. Cliente con 'post' anotado y sin 'hecho' (corte entre ambos): se concilia; con un cambio
+        # ajeno posterior, no.
+        for ajeno in (False, True):
+            le.CARPETA = Path(tmp) / f"limpieza-conc-post-{ajeno}"
+            nueva_empresa()
+            EMPRESA.sufijo = " (eliminado)"
+            EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+            rc, s = correr("plan", "real", "--conservar", "347")
+            h = huella_de(s)
+            rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+            for ruta in (le.CARPETA / "real").glob("diario-*.jsonl"):
+                lineas = [x for x in ruta.read_text().splitlines(True)
+                          if not ('"fase": "hecho"' in x and '"Id": "3"' in x and '"Customer"' in x)]
+                ruta.chmod(0o600)
+                ruta.write_text("".join(lineas))
+            if ajeno:
+                EMPRESA.editar("Customer", "3", Notes="otra persona")
+            rc1, s1 = correr("conciliar", "real", "--huella", h, "--id", "3")
+            if ajeno:
+                comprobar("conciliar: cliente con 'post' y cambio ajeno después → a mano", rc1 == 1 and "a mano" in s1, s1)
+            else:
+                rc2, s2 = correr("conciliar", "real", "--huella", h, "--id", "3")
+                rc3, s3 = correr("plan", "real", "--conservar", "347")
+                comprobar("conciliar: cliente con 'post' sin 'hecho' → hecho; repetir no hace nada; plan nuevo permitido",
+                          rc1 == 0 and "anotado como hecho" in s1 and rc2 == 1 and rc3 == 0, s1 + s2 + s3)
+
+        # 21c. Cuentas: segunda escritura aplicada sin respuesta → hecho; primera sin respuesta → a mano
+        for n_post, espera in ((2, "hecho"), (1, "mano")):
+            le.CARPETA = Path(tmp) / f"limpieza-conc-cta-{n_post}"
+            nueva_empresa()
+            EMPRESA.sufijo = " (eliminado)"
+            EMPRESA.reg["Account"]["200"]["Name"] = "Vieja inactiva (eliminado)"
+            inicial = foto()
+            rc, s = correr("plan", "real", "--conservar", "347")
+            h = huella_de(s)
+            EMPRESA.perder_en = ("Account", "101", n_post)
+            rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+            EMPRESA.perder_en = None
+            rc1, s1 = correr("conciliar", "real", "--huella", h, "--tipo", "Account", "--id", "101")
+            if espera == "mano":
+                antes_posts = EMPRESA.posts
+                rc2, s2 = correr("revertir", "real", "--huella", h)
+                comprobar("conciliar: cuenta con la 1.ª escritura sin respuesta → a mano; revertir también para, cero POST",
+                          rc1 == 1 and "a mano" in s1 and rc2 != 0 and EMPRESA.posts == antes_posts, s1 + s2)
+                continue
+            rc2, s2 = correr("aplicar", "real", "--huella", h, "--todo")
+            rc3, s3 = correr("verificar", "real", "--huella", h)
+            rc4, s4 = correr("revertir", "real", "--huella", h)
+            comprobar("conciliar: cuenta con la 2.ª escritura sin respuesta → hecho; aplicar, verificar y revertir EXACTO",
+                      rc1 == 0 and "anotado como hecho" in s1 and rc2 == 0 and rc3 == 0 and rc4 == 0
+                      and foto() == inicial, s1 + s2 + s3 + s4)
 
     print("\n" + ("TODO PASA" if not FALLOS else f"{len(FALLOS)} FALLAN"))
     return 0 if not FALLOS else 1
