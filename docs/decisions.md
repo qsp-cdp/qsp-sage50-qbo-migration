@@ -117,3 +117,10 @@ hechas con la 6.2 no se repiten ni se reescriben; las condiciones que dejó Astr
 siguen en pie.
 Quién decidió: Isaac, en el chat del proyecto («Vamos a cambiar el modelo GPT 6.2 a 6.3 Astra el
 nuevo modelo»).
+
+## 2026-12-14 La cuenta 422 (segunda «Ganancias acumuladas») se conserva
+Decisión: QuickBooks rechaza cualquier cambio a la 422 («Solo puede haber una cuenta del tipo de
+detalles Ganancias acumuladas»), porque ya existe la 315. Se deja como está, activa y sin saldo, junto
+a la 315; los planes de limpieza la excluyen con `--conservar 347,315,295,422`. El cargador de cuentas
+debe usar la 315.
+Quién decidió: Isaac, en una tarjeta de decisión («Sí, concilia y haz el plan»), tras la parada en la 422.
