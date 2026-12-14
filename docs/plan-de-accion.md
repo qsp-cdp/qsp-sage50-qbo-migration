@@ -1,222 +1,268 @@
 # Plan de acción: de Sage 50 a QuickBooks Online Advanced
 
-Versión 1 (borrador para consulta) — 2026-12-14. Sustituye al plan del 23 nov
-(Claude Doc KqnbCeP3qZFkDfTS3BhCeh), que quedó desactualizado. Redactado por el proyecto
-de Claude a partir del repo (main `e69dd50`), `docs/decisions.md` y el estado de la
-empresa real verificado hoy. Lo que es propuesta y no decisión de Isaac va marcado
-**(propuesta)**.
+**Versión 2 — 2026-12-14**, con el dictamen de Fable 5.2, GPT-6.3 Astra y Gemini 4 Carbon
+([consulta](consultas/2026-12-14-plan-de-accion.md)). Sustituye a la versión 1 del mismo día y al
+plan del 23 nov. Lo que es propuesta y no decisión de Isaac va marcado **(propuesta)**. Nada de
+este plan escribe en la empresa real sin el «envíalo» de Isaac.
 
-## 1. Meta y fechas fijas
+## 0. Respuesta corta
 
-| Hito | Fecha | Origen |
-|---|---|---|
-| Punto de control (go/no-go intermedio) | vie 18 dic 2026 | plan del 23 nov |
-| Último día de operación en Sage | jue 31 dic 2026 | decisión de Isaac |
-| Primer día de facturación en QBO | lun 4 ene 2027 | decisión de Isaac |
-| Plan B: corte alterno | dom 31 ene 2027 (operación en QBO desde lun 1 feb) | plan del 23 nov |
-| Vence el certificado digital de la empresa ante HKA | 17 ene 2027 | aviso de HKA, 14 dic |
+- **¿Es viable la migración?** Sí. Los tres consultores dicen «viable con cambios».
+- **¿Alcanza el tiempo para facturar en QBO el 4 ene?** Es posible pero no probable. Fable le da
+  un 15 %, Astra y Gemini un 35 %. Sube a entre 50 y 75 % si el **18 dic** hay un conector
+  QBO→HKA que ya existe, con ambiente DEMO en mano, y el contador está reservado.
+- **¿Qué lo decide?** La factura fiscal (HKA) es lo único que no controlamos. Lo demás es
+  trabajo nuestro y cabe si se ordena bien.
+- **¿Y si no llega?** Plan B1, decidido de antemano: se corta el **31 ene** y se opera en QBO desde
+  el **1 feb**. Lo hecho en diciembre sirve igual.
 
-Feriados en Panamá en el periodo: 20 dic (duelo nacional, cae domingo), 25 dic, 1 ene,
-9 ene (cae sábado). Quedan **13 días hábiles** entre hoy y el 31 dic.
+## 1. Fechas
 
-Alcance (decidido): solo saldos iniciales al 31 dic 2026, no historial. El historial queda
-en Sage 2021 para consulta (instalado, solo lectura).
+| Hito | Fecha |
+|---|---|
+| Control 1 (externo): HKA y contador | mié 16 dic (avance) y **vie 18 dic (decide)** |
+| Control 2 (técnico, en sandbox) | mar 22 dic |
+| Control 3: ir o no a cargar clientes y artículos en la real | mié 23 dic |
+| Control 4: autorizar el corte | lun 28 dic |
+| Último día en Sage | jue 31 dic |
+| Control 5: autorizar la operación en QBO | dom 3 ene |
+| Primer día de facturación en QBO | lun 4 ene |
+| Límite para volver a Sage si algo falla | vie 8 ene |
+| Certificado digital renovado (vence el 17 ene) | antes del 31 dic o entre el 11 y el 14 ene, nunca la semana del 4 ene |
+| Plan B1: corte y arranque | dom 31 ene y lun 1 feb |
+
+Feriados: **lunes 21 dic** (el duelo nacional del 20 cae domingo y se traslada; comprobado en
+Telemetro y La Estrella), 25 dic y 1 ene; 24 y 31 dic son medios días en la práctica. Quedan
+**unos 10 días hábiles** para terceros (HKA, integradores, contador).
 
 ## 2. Estado al 14 dic
 
-Hecho:
+Hecho: empresa real limpia y verificada (983 clientes viejos inactivos; 9 cuentas activas: 347
+Inventario, 315 Ganancias acumuladas, 346 Costo de ventas, 422 segunda «Ganancias acumuladas»
+que QBO no deja tocar, 295, 299 y 302 de banca en línea, 421 y 423; 0 transacciones; 2 artículos
+viejos activos que usan la 421; 4 plazos y 4 métodos de pago). Moneda USD sin multidivisa.
+Costeo promedio (MAC). Conexión de producción solo lectura y de limpieza con candados. Sandbox con
+las 92 cuentas y prueba de ITBMS 7 % en compra y venta (PR 12 y 13). Mapeo de cuentas con
+dictamen de los tres. Lista corta de clientes aprobada (unos 5,100). Consulta a HKA enviada
+(ticket 82507).
 
-- Empresa real «Quick Service Supplies» (QBO Advanced, edición US, idioma español) limpia y
-  verificada hoy: 983 clientes del intento fallido, todos inactivos; 158 cuentas, 9 activas
-  (4 de sistema: 347 Inventario, 315 Ganancias acumuladas, 346 Costo de ventas y 422, segunda
-  «Ganancias acumuladas» que QBO no deja tocar; 3 de banca en línea: 295 Activo no
-  categorizado, 299 y 302; más 421 y 423); 0 transacciones. Siguen activos 2 artículos
-  que usan la 421, 4 plazos de pago y 4 métodos de pago. Moneda base USD, multidivisa apagada
-  (no se activa nunca). Costeo promedio (MAC) ya fijado. Reglas de precio activadas.
-- Conexión a la empresa real por la app propia (claves de producción de Intuit, 9 dic);
-  `qbo/qbo_produccion.py` lee; `qbo/limpiar_empresa.py` escribió con candados (huella de
-  plan, manifiesto, diario, revertir, conciliar), auditado por Astra y Gemini.
-- Sandbox Advanced con el plan de 92 cuentas cargado (4 dic) y prueba de ITBMS 7 %
-  (impuesto manual; compra a 13100; venta con 7 de impuesto; el inventario descarga costo).
-- Mapeo del plan de cuentas: 92 cuentas, con dictamen de los tres consultores (3 dic).
-- Criterio de clientes aprobado (23 nov): lista corta de arranque (factura en 2026, saldo
-  abierto o institucional), unos 5,100; la reserva 2025 (unos 2,700) queda para después.
-- Consulta a HKA enviada hoy (ticket 82507). Hoy facturan con un módulo de Best Software
-  integrado a Sage 50.
+**No existen aún en la real** las cuentas de sistema de Cuentas por cobrar, Cuentas por pagar,
+Opening Balance Equity y Fondos no depositados: QBO las crea al primer uso y el cargador de
+cuentas debe crearlas o provocarlas.
 
-Pendiente (todo lo que falta para operar):
+## 3. Reglas que no cambian
 
-- Factura fiscal desde QBO (HKA): sin respuesta; **no está confirmado que exista un módulo
-  QBO de HKA**. Un tercero (MC Technologies Panamá) ofrece integración QBO–PAC HKA a la medida.
-- Copia fresca y completa de Sage (la del staging es del 23 jul; el feed horario no trae RUC,
-  DV ni tipo de cliente).
-- Firmas de Isaac: reglas de fusión de clientes (los 40 de mismo RUC en el arranque) y hoja de
-  71 pares dudosos; lista de proveedores; lista de artículos.
-- Cargadores para la empresa real: cuentas (adaptar `crear_cuentas.py`: usar 315, dejar fuera
-  422, decidir 421/423 y los 2 artículos), clientes, proveedores, artículos con ITBMS,
-  saldos iniciales.
-- Contador: revisar saldos que no se mueven desde 2019, ITBMS por pagar, asientos con fecha
-  futura que Sage ya tiene hasta el 31 dic, y firmar la conciliación de apertura. **No hay
-  aún contador con fechas reservadas.**
-- Plantilla de factura con teléfono o correo del cliente (requisito del CDP), usuarios,
-  capacitación del equipo (guía del 3 dic), Shopify y feed del CDP desde QBO.
-
-## 3. Principios que no cambian
-
-1. Sage siempre solo lectura. Extracciones con Sage cerrado (si no, Btrieve 161).
-2. Sandbox libre. **Cada escritura en la empresa real**: script con candados (huella, manifiesto,
-   diario, revertir), ensayo en sandbox, revisión de Sol o auditoría de Astra y Gemini en T3,
-   y «envíalo» de Isaac nombrando la huella del plan. Nada va a la real revisado solo por Fable.
+1. Sage siempre solo lectura para la migración (la operación normal sigue en Sage hasta el corte).
+   Extracciones con Sage cerrado.
+2. Sandbox libre. Cada escritura en la real: script con candados, ensayo en sandbox, **auditoría
+   de Astra y Gemini en T3** (toda escritura en QuickBooks es delicada; Sol revisa solo lo que no
+   escribe en QBO) y «envíalo» de Isaac con la huella del plan. Nada a la real revisado solo por
+   Fable.
 3. Una sola auditoría o consulta de T3 a la vez.
 4. Sin datos personales en el repo ni en las consultas.
-5. Lo que sea contable (saldos, ITBMS, apertura) lo firma el contador antes que Isaac.
+5. Lo contable lo firma el contador antes que Isaac.
 
 ## 4. Camino crítico
 
-Lo que decide si el 4 ene es posible, en orden de riesgo:
+1. **Factura fiscal QBO→HKA** con un producto que ya exista (no desarrollo a la medida).
+2. **Contador** para revisar esta semana y firmar la apertura el 2 y 3 ene.
+3. **Pruebas de concepto** de lo que la API de QBO quizá no hace (sección 6).
+4. **Cola de auditoría**: un auditor a la vez en todo el VPS. Por eso dos PR de escritura, no cinco.
+5. **Datos fiscales** de los clientes (RUC, DV, tipo y código de ubicación DGI).
 
-1. **Factura fiscal desde QBO.** Sin un camino probado (al menos una factura de prueba en el
-   ambiente demo de HKA salida de QBO), no se puede facturar en QBO el 4 ene. Es lo único que no
-   controla el proyecto.
-2. **Contador disponible** del 28 dic al 3 ene para la balanza y la firma de apertura.
-3. **Capacidad de auditoría**: cada cargador a la real necesita ensayo y auditoría. La limpieza
-   tomó 5 días (9 al 14 dic) con varias rondas. Quedan cinco cargadores.
-4. **Datos de clientes**: RUC, DV, tipo y dirección desglosada (provincia, distrito,
-   corregimiento) que exige HKA; Sage no tiene la dirección desglosada (2,778 del arranque sin
-   ciudad; 691 sin dirección).
+## 5. Pasos
 
-## 5. Pasos, en orden
+### Fase A — Frentes externos y datos (lun 14 a vie 18 dic)
 
-Cada paso: quién hace, quién firma, dependencias y cómo se verifica.
+| # | Paso | Hace | Fecha | Verificación |
+|---|---|---|---|---|
+| A1 | Dictamen de los tres consultores | Claude | 14 dic | hecho |
+| A2 | **Llamar a HKA a primera hora** y, el mismo día, pedir cotización y DEMO a MC Technologies y a un segundo integrador QBO–HKA; preguntar a Best Software hasta cuándo mantiene el módulo de Sage. Preguntas cerradas en la sección 7 | Isaac; Claude prepara el guion | mar 15 dic | respuestas escritas el jue 17 |
+| A3 | **Iniciar hoy la renovación del certificado digital** y avisar a HKA | Isaac | 14-15 dic | fecha de entrega antes del 31 dic |
+| A4 | Reservar al contador: revisión esta semana; apertura 2 y 3 ene; cierre de 2026 en Sage en enero | Isaac | jue 17 dic | fechas por escrito |
+| A5 | Extracción completa de Sage con Sage cerrado; recalcular cuentas en uso (las que tuvieron movimiento desde julio pasan a «crear»), lista corta de clientes, artículos y proveedores; conciliar ya la antigüedad de CxC y CxP contra las cuentas 11000 y 20000 y la valuación de inventario contra la 12000 | Claude; Isaac cierra Sage | noche del mar 15 dic | conteos por tabla; balanza en 0; diferencias medidas |
+| A6 | Firmas de datos en **una sola sesión**: fusiones de mismo RUC, 71 dudosos, proveedores, artículos | Isaac; Claude prepara | jue 17 dic | acta con huellas SHA-256 de las hojas (fuera del repo) |
+| A7 | Datos fiscales: **tabla externa en el esquema `sage_qbo` del CDP como fuente de verdad** (clave Id de cliente de QBO y de Sage: RUC, DV, tipo de receptor, tipo de contribuyente, código de ubicación DGI, CPBS por artículo) y copia legible en QBO (dirección estándar y una línea fija en las notas del cliente). No depende de A2: si el integrador lee otra cosa, se alimenta desde la tabla | Claude | 15-17 dic | cliente de prueba en sandbox leído por API |
+| A8 | Lista de contribuyentes con RUC a los que les falta ubicación DGI, para completar antes del 28 dic. **Nunca** pasar a consumidor final a quien tiene RUC | Claude prepara; equipo completa | 17-28 dic | faltantes = 0 en los clientes activos con RUC |
 
-### Fase A — Decisiones y datos frescos (lun 14 a mié 16 dic)
+### Fase B — Pruebas de concepto y cargadores en sandbox (mar 15 a mar 22 dic)
 
-| # | Paso | Hace | Firma | Depende de | Verificación |
-|---|---|---|---|---|---|
-| A1 | Dictamen de los tres consultores sobre este plan | Claude orquesta | Isaac decide | — | tres respuestas independientes |
-| A2 | Seguir a HKA: respuesta al ticket 82507; si no hay respuesta el 16 dic al mediodía, Isaac llama. Pedir: ¿módulo QBO o API?, ambiente DEMO, plazo, costo, cómo vuelve el CUFE a QBO. En paralelo, pedir cotización a MC Technologies **(propuesta)** | Isaac; Claude prepara preguntas | Isaac | — | respuesta escrita con fecha de activación |
-| A3 | Renovar el certificado digital (vence 17 ene) y avisar a HKA | Isaac | Isaac | — | certificado nuevo instalado |
-| A4 | Reservar al contador: revisión de cuentas sin movimiento, ITBMS y asientos futuros (esta semana) y firma de apertura (2 y 3 ene) | Isaac | — | — | fechas confirmadas |
-| A5 | Extracción completa de Sage, una noche con Sage cerrado (`extract.ps1` de `qsp-cdp-docs`, citado por SHA), y recálculo de la lista corta de clientes, artículos y proveedores | Claude en el SERVIDOR; Isaac cierra Sage | — | noche elegida por Isaac | conteos por tabla contra Sage; balanza de comprobación de Sage cuadra en 0 |
-| A6 | Firmas de datos: fusión de los mismo RUC; hoja de 71 dudosos; proveedores que migran (de 226); artículos que migran (activos o con existencia, unos 1,300) | Claude prepara; Isaac | Isaac | A5 | hojas firmadas fuera del repo (PII) |
-| A7 | Decidir dónde viven en QBO RUC, DV, tipo de cliente y contribuyente, y dirección desglosada (campos personalizados de Advanced, campos estándar o tabla del CDP que use el puente a HKA), probado en sandbox por API | Claude | Isaac, tras A2 | A2 | cliente de prueba en sandbox con los campos leídos por API |
+Primero se prueba lo que puede tumbar el plan; si una prueba falla, no se sigue con cargadores
+secundarios. Antes de B5 se usa un sandbox con balance en 0 (el actual tiene 147,429.32 de datos
+de ejemplo): nuevo o limpio.
 
-### Fase B — Cargadores y ensayos en sandbox (mar 15 a vie 18 dic)
-
-Un solo módulo común de escritura (los candados de `limpiar_empresa.py`: huella, manifiesto,
-diario, reanudar, conciliar, revertir) y cargadores finos encima, para que la auditoría
-profunda sea una sola y las siguientes sean del delta **(propuesta)**.
-
-| # | Paso | Verificación en sandbox |
+| # | Prueba de concepto (15-16 dic, sandbox) | Si falla |
 |---|---|---|
-| B1 | Cuentas para la real: `crear_cuentas.py` con 315 como Ganancias acumuladas, sin 422, con 347 y 346 renombradas; destino de 421, 423 y los 2 artículos activos | plan sin bloqueos contra el inventario real (solo lectura); 92 de 92 en sandbox |
-| B2 | Clientes: lista corta firmada, nombres únicos (sufijo «(Cliente)» si chocan con proveedor), correo o teléfono, plazo, nivel de precio, impuesto, campos fiscales (A7) | conteo, 0 DisplayName repetidos, muestra de 30 revisada contra Sage |
+| P1 | Factura de saldo inicial con un artículo de servicio contra Opening Balance Equity, por API | cuenta puente de balance que el contador neutraliza con asiento |
+| P2 | Cantidad y costo promedio iniciales de un artículo de inventario creado antes (ajuste de inventario por API, a qué costo valora, fecha de inicio) | crear los artículos de inventario recién en el corte, con su cantidad |
+| P3 | Precios de nivel 2 por API (reglas de precio) | cargarlos en pantalla o como precio por tipo de cliente; medir cuántos son |
+| P4 | Campos personalizados de cliente por API | A7 sin ellos (ya es el plan) |
+| P5 | Nota de crédito y crédito de proveedor de saldo inicial; anticipo de cliente | ajustar B5 |
+| P6 | Identificador de petición (`requestid`) y marca propia por registro para no duplicar al reintentar | bloquea el motor; no se carga nada |
+
+Código: **dos PR de escritura, cada uno con doble auditoría (Astra y luego Gemini)**:
+
+- **PR-M (motor común y maestros)**, en auditoría el jue 17 dic. Un motor único con los candados
+  de `limpiar_empresa.py` (huella, manifiesto, diario, reanudar, conciliar, revertir) **más
+  idempotencia al crear** (P6: identificador de petición determinista por paso, marca con huella y
+  paso en cada registro, consultar por la marca antes de reintentar, verificación final por
+  conteo y suma). Encima, planes por entidad que se generan fuera de línea: B0 configuración, B1
+  cuentas, B2 clientes, B3 proveedores, B4 artículos. Tabla de correspondencia Sage→QBO con
+  fusiones.
+- **PR-S (saldos)**, en auditoría el dom 20 o lun 21 dic: CxC, CxP, notas de crédito, créditos de
+  proveedor, inventario, asiento de apertura y comprobaciones.
+- Comprobaciones automáticas escritas y auditadas de antemano (conteos, nombres únicos también
+  contra inactivos, sumas contra Sage, OBE = 0). Del 1 al 3 ene cambian los datos, no el código.
+- **Regla de emergencia** (propuesta, decide Isaac ahora): si del 1 al 3 ene hace falta cambiar
+  código, auditoría rápida del cambio por Astra o Gemini y revisión de Sol; si no da tiempo, B1.
+
+| # | Cargador o paso | Verificación en sandbox |
+|---|---|---|
+| B0 | Configuración: plazos de pago, métodos de pago, código ITBMS 7 % y exento, cuentas de sistema (CxC, CxP, OBE, Fondos no depositados), números de cuenta, seguimiento de inventario; apagar recordatorios, envío automático, pagos en línea y aplicación automática de créditos | lectura de la configuración |
+| B1 | Cuentas: usar la 315 por Id (nunca por tipo, por la 422); sin 422; destino de 421, 423 y los 2 artículos viejos | plan sin bloqueos contra el inventario real |
+| B2 | Clientes de la lista corta: nombres únicos, correo o teléfono, plazo, impuesto, copia fiscal | conteo; 0 nombres repetidos; muestra de 30 |
 | B3 | Proveedores firmados | conteo y muestra |
-| B4 | Artículos: tipo inventario o servicio, SKU, precios (nivel 2 como regla de precio), cuenta de ingreso, costo e inventario, ITBMS gravado o exento; **sin cantidades** | conteo; venta de prueba con ITBMS 7 % y otra exenta |
-| B5 | Saldos iniciales (ver sección 6) | **ensayo general con la balanza al 30 nov**: balance de QBO = balanza de Sage al 30 nov, cuenta por cuenta; antigüedad de CxC y CxP iguales; valor de inventario igual |
-| B6 | Plantilla de factura en español con teléfono y correo; usuarios y permisos | factura de prueba en PDF |
+| B4 | Artículos: tipo, SKU, unidad, cuentas, ITBMS, CPBS en la tabla; cantidades según P2 | venta gravada y exenta |
+| B5 | Saldos (sección 8) | **ensayo general con la balanza al 30 nov**, volumen completo y tiempo medido |
+| B6 | Plantilla de factura en español con teléfono y correo; usuarios; **bloquear la edición de facturas ya emitidas ante HKA** (se corrige con nota de crédito) | PDF de prueba |
 
-Cada cargador: revisión de Sol (rutina) y auditoría de Astra y Gemini en T3 (delicado:
-B2, B4 y B5), en serie.
-
-**Punto de control vie 18 dic.** Se sigue con el 31 dic solo si:
-
-1. HKA (o un tercero) confirmó por escrito un camino QBO→HKA con fecha de activación antes del
-   28 dic, y hay ambiente DEMO para probar.
-2. Cargadores B1 a B4 auditados y ensayados en sandbox.
-3. Ensayo de saldos al 30 nov cuadrado (o con diferencias explicadas por el contador).
-4. Contador reservado para el 2 y 3 ene.
-5. Firmas A6 hechas.
-
-Si falla (1) se activa el plan B (sección 8); si fallan (2) a (5) pero (1) está, se puede
-dar un plazo hasta el mar 22 dic **(propuesta)**.
-
-### Fase C — Maestros en la real y preparación (sáb 19 a mié 23 dic)
+### Fase C — Maestros en la real (mié 23 a sáb 26 dic)
 
 | # | Paso | Firma | Verificación |
 |---|---|---|---|
-| C1 | Cargar en la real, en este orden: cuentas → proveedores → clientes → artículos (sin cantidades). Cada uno con su plan y «envíalo» | Isaac por carga | `verificar real --huella`; conteos; muestra |
-| C2 | Integración HKA en el ambiente DEMO: 10 facturas de prueba (gravada, exenta, mixta, gobierno con CPBS, nota de crédito) | Isaac | CUFE y PDF devueltos; datos fiscales correctos |
-| C3 | Capacitación con el sandbox: facturar, cobrar, comprar, nota de crédito, ajuste de inventario (guía del 3 dic) | Isaac | cada usuario emite una factura de práctica |
-| C4 | Decidir Shopify→QBO (conector o eBridge) y el feed QBO→CDP; si no llegan, plan manual de enero (ventas de Shopify por asiento diario; conversiones a Meta y Google desde Shopify) | Isaac | decisión escrita |
+| C0 | En la real, en pantalla y por API: revisar apps del intento fallido conectadas (revocar), banca en línea de 295, 299 y 302 (sin descargas que dupliquen saldos), reglas bancarias. Configuración B0 | «envíalo» | captura y lectura |
+| C1a | Cuentas y proveedores en la real (sirven también si se pasa a B1) | «envíalo» por carga | `verificar --huella`; conteos |
+| C1b | **Solo si pasa el Control 3 (23 dic):** clientes y artículos, con tanda piloto de 5 dentro de la misma huella y luego el resto | «envíalo» por carga | conteos; muestra |
+| C2 | Integración HKA en DEMO: gravada, exenta, mixta, gobierno con CPBS, varias líneas (redondeo), **nota de crédito contra una factura emitida en Sage en 2026** (con su CUFE), y vuelta del CUFE a QBO | Isaac | CUFE y PDF; ITBMS cuadra por línea |
+| C3 | Prueba del ITBMS en la **empresa real** (ubicación Panamá, distinta del sandbox): una factura de prueba que luego se anula | «envíalo» | impuesto aplicado y redondeo |
+| C4 | Capacitación con el sandbox (si se pasa a B1, se repite en enero) | Isaac | cada usuario factura, cobra y hace nota de crédito |
+| C5 | Shopify y feed del CDP. **Nunca por asiento**: si no hay conector el 4 ene, una factura o recibo de venta por pedido con sus artículos. Pedidos web del 1 al 3 ene se facturan en QBO el 4 ene | Isaac | decisión escrita |
 
-### Fase D — Puente y congelamiento (jue 24 a jue 31 dic)
+### Fase D — Puente y cierre de Sage (jue 24 a jue 31 dic)
 
 | # | Paso | Verificación |
 |---|---|---|
-| D1 | Todo cliente, artículo o proveedor nuevo en Sage se anota y se carga en QBO en tandas (24, 28 y 30 dic) | delta de la extracción contra la real = 0 |
+| D1 | Tandas de cambios de Sage a QBO el 24, 28 y 30 dic: **altas y también cambios** (precios, direcciones, RUC, plazos, inactivos, impuesto) | delta contra la real = 0 |
 | D2 | Contador confirma o anula los asientos con fecha futura que Sage ya tiene hasta el 31 dic | lista firmada |
-| D3 | Sin ventas con existencia negativa desde el 28 dic; medir a diario | existencias negativas = 0 el 31 |
-| D4 | Decisión final de ir (lun 28 dic): punto de control con los mismos criterios más la factura de prueba de C2 | sí/no de Isaac |
-| D5 | 31 dic: última factura en Sage; conteo físico; reportes finales de Sage (balanza, antigüedad de CxC y CxP, valor de inventario por artículo, ITBMS) en PDF y CSV | reportes guardados fuera del repo |
+| D3 | Sin ventas con existencia negativa desde el 28 dic; reporte diario con responsable con nombre | negativas = 0 el 31 |
+| D4 | Tokens de producción de Intuit revisados y renovados | mié 30 dic |
+| D5 | 31 dic: ventas en Sage hasta el mediodía **(propuesta)**; conteo físico la tarde del 31 o el sáb 2 ene, con sus ajustes registrados en Sage antes de la extracción final; reportes finales de Sage (balanza, antigüedad de CxC y CxP, valuación de inventario, ITBMS, conciliaciones bancarias, partidas en tránsito de bancos y pasarelas) y **documentos abiertos no contables** (cotizaciones, órdenes de venta y de compra); respaldo de Sage con suma de verificación y prueba de que abre para consulta | archivos guardados fuera del repo |
 
-### Fase E — Corte y apertura (vie 1 a dom 3 ene)
+### Fase E — Apertura (vie 1 a dom 3 ene)
 
 | # | Paso | Firma | Verificación |
 |---|---|---|---|
-| E1 | Extracción final de Sage con Sage cerrado | — | balanza extraída = reporte de Sage |
-| E2 | Generar el plan de saldos y ensayarlo en sandbox | — | mismas comprobaciones que B5 |
-| E3 | Cargar saldos en la real (sección 6) | contador y luego «envíalo» de Isaac | QBO = Sage al 31 dic, cuenta por cuenta; Opening Balance Equity = 0 |
-| E4 | Firma de apertura del contador e Isaac | contador, Isaac | acta |
+| E1 | Extracción final con Sage cerrado; última tanda de maestros; recalcular cuentas en uso y crear las que falten | «envíalo» | balanza extraída = reporte de Sage |
+| E2 | Plan de saldos y ensayo en sandbox | — | mismas comprobaciones que B5 |
+| E3 | Saldos en la real, con tanda piloto | contador y luego «envíalo» | QBO = Sage cuenta por cuenta; **OBE = 0,00 sin asiento de ajuste**; cuenta 422 en 0,00 |
+| E4 | Firma de apertura (preliminar); desactivar el artículo «Saldo inicial»; fecha de cierre de libros al 31 dic con contraseña | contador e Isaac | acta |
 
 ### Fase F — Arranque (desde lun 4 ene)
 
-- Se factura en QBO. Sage queda instalado solo para consulta.
-- Primera semana: revisión diaria de facturas emitidas contra HKA, cobros, inventario negativo
-  y ITBMS.
-- Ajustes del cierre de diciembre que haga después el contador: asiento en QBO con fecha 31 dic.
-- Enero: Shopify y feed del CDP si quedaron pendientes; renovación del certificado ya hecha.
+- Se factura en QBO. Revisión diaria la primera semana: facturas contra HKA, cobros, inventario,
+  ITBMS.
+- **Vuelta atrás**: el módulo de Best Software y Sage quedan en condiciones de facturar hasta fin de
+  febrero. Criterio para volver (propuesto): si al vie 8 ene QBO no emite con HKA de forma estable.
+- **Delta de cierre**: el contador cierra 2026 completo en Sage en enero; la diferencia con la
+  apertura preliminar entra en QBO como asiento con fecha 31 dic, generado con la misma comparación,
+  auditado y firmado.
 
-## 6. Saldos iniciales: método propuesto
+## 6. Lo que quizá la API de QBO no hace
 
-**(propuesta, pendiente del contador)**. Fecha de apertura: 31 dic 2026.
+Los tres consultores lo marcan; no está comprobado y se prueba el 15 y 16 dic (P1 a P6): artículo
+de servicio contra Opening Balance Equity; cantidad y costo iniciales después de crear el artículo;
+reglas de precio; campos personalizados de cliente; identificador fiscal del cliente (se lee
+enmascarado). Hasta probarlo, el plan no depende de ninguno.
 
-1. **Cuentas por cobrar**: una factura abierta por cada documento con saldo en la antigüedad de
-   Sage, con su número, fecha y vencimiento originales, a un artículo de servicio «Saldo inicial
-   CxC» sin impuesto, contra Opening Balance Equity. No se emiten ante HKA (ya se emitieron en
-   Sage).
-2. **Cuentas por pagar**: una factura de proveedor abierta por documento, contra Opening Balance
-   Equity.
-3. **Inventario**: cantidad y costo promedio por artículo al 31 dic, como cantidad inicial del
-   artículo con fecha 31 dic (o un ajuste de inventario), para que el valor nazca de los artículos.
-4. **Resto del balance** (bancos, activos fijos y depreciación, préstamos, ITBMS por pagar,
-   planilla por pagar, capital): un asiento de apertura al 31 dic contra Opening Balance Equity.
-   Las cuentas de CxC, CxP e inventario no se tocan en el asiento.
-5. **Cierre**: Opening Balance Equity se lleva a 0 contra Ganancias acumuladas (315). El
-   resultado de 2026 queda dentro de Ganancias acumuladas.
-6. Bancos: el saldo de libros al 31 dic; los cheques en tránsito se listan para conciliar en enero.
+## 7. Factura fiscal: preguntas cerradas para el 15 dic
 
-## 7. Riesgos
+A HKA, MC Technologies y un segundo integrador: ¿producto existente o desarrollo? ¿clientes en QBO
+hoy (referencia)? ¿QBO edición de EE. UU. y USD? ¿días de activación y homologación? ¿DEMO cuándo?
+¿de dónde lee RUC, DV, tipo y ubicación? ¿cómo vuelve el CUFE, el PDF y el XML a QBO? ¿notas de
+crédito contra un CUFE emitido desde Sage? ¿rechazos, reintentos y duplicados? ¿contingencia?
+¿punto de facturación nuevo para no chocar con la numeración de Sage? ¿soporte del 24 dic al 8 ene?
+¿costo? A Best Software: ¿hasta cuándo mantiene el módulo de Sage y con el certificado renovado?
 
-| Riesgo | Prob. | Impacto | Respuesta |
-|---|---|---|---|
-| HKA no tiene camino QBO a tiempo | alta | no se factura el 4 ene | A2 con dos proveedores; decidir el 18 y el 28 dic; plan B |
-| Contador no disponible en fin de año | media | apertura sin firma | A4 esta semana |
-| Auditorías lentas | media | cargadores sin aprobar | módulo común; Sol para rutina; Astra y Gemini solo en B2, B4 y B5 |
-| Datos fiscales incompletos (sin RUC, DV o dirección desglosada) | alta | HKA rechaza facturas | consumidor final para los que no tienen RUC; completar al facturar; lista de faltantes para el equipo |
-| Clientes y artículos creados en Sage durante diciembre | segura | QBO incompleto | tandas D1 |
-| Existencias negativas al 31 dic | media | costo de inventario mal | D3 |
-| Asientos con fecha futura en Sage | segura | balanza alterada | D2 |
-| QBO de EE. UU.: una tasa de impuesto por transacción | baja | facturas con ITBMS mixto | gravado y exento por línea con la misma tasa; probar en B4 |
-| T3 Code mata procesos largos | media | carga interrumpida | tandas cortas en primer plano; diario y reanudar |
-| Feed del CDP deja de ver ventas | alta | Meta y Google sin conversiones | C4 |
+No se construye un puente propio para el 4 ene: escribe documentos fiscales irreversibles y no
+cabe en el esquema de auditoría.
 
-## 8. Plan B
+## 8. Saldos iniciales (propuesta, pendiente del contador)
 
-- **B1 (recomendado si falla la factura fiscal)**: se corta el 31 ene. Enero se factura en Sage
-  como hoy. Los maestros ya cargados en QBO se mantienen y se actualizan con tandas; el ensayo de
-  saldos se repite con la balanza al 31 dic. Costo: un mes más de doble mantenimiento de
-  maestros.
-- **B2 (no recomendado)**: QBO desde el 4 ene para todo menos la factura fiscal, emitida en el
-  portal de HKA y registrada después en QBO. Unas 45 facturas al día a mano: riesgo alto de
-  errores y diferencias.
-- Si el 31 ene tampoco es posible, la siguiente fecha natural es el cierre de un trimestre (31 mar).
+Fecha de apertura 31 dic 2026. Ningún documento de saldo inicial lleva ITBMS: ese impuesto ya está
+en el saldo de la 23100, que se queda separada de la cuenta que crea QBO.
 
-## 9. Decisiones que necesita Isaac
+1. **CxC**: una factura abierta por documento con saldo (número, fecha y vencimiento originales;
+   número fiscal o CUFE de Sage guardado), artículo «Saldo inicial CxC» sin impuesto. Saldos a
+   favor y anticipos como nota de crédito. Parciales por su saldo.
+2. **CxP**: una factura de proveedor abierta por documento; saldos a favor como crédito de proveedor.
+3. **Inventario**: cantidad y costo por artículo según P2. La diferencia entre la valuación y la
+   cuenta 12000 se mide ya con la extracción A5 y la resuelve el contador en Sage antes del corte.
+   Nunca se ajusta la cuenta de inventario por asiento.
+4. **Resto del balance** en un asiento de apertura, incluido capital y **Ganancias acumuladas
+   calculadas aparte desde Sage**. Bancos: saldo según banco y partidas en tránsito una por una,
+   para poder conciliar en enero (incluye Yappy, Paguelo Fácil, Tilopay y PayPal).
+5. **Opening Balance Equity debe dar 0,00 por sí sola.** Un residuo no se lleva a la fuerza a
+   ganancias acumuladas: es una diferencia que el contador explica y firma, con su asiento aparte.
+6. **Candados de los saldos iniciales** (bloqueante): marca fija en cada documento, «no enviar por
+   correo», automatismos apagados (B0), y el puente a HKA y el feed del CDP excluyen todo lo fechado
+   antes del 1 ene 2027 y lo marcado como saldo inicial, con una prueba escrita de ese filtro.
+7. **Cuenta 422**: el código usa la 315 por Id; `verificar` exige 422 en 0,00. Probar en sandbox o
+   preguntar a Intuit a qué cuenta lleva QBO el resultado al cambiar de año; pedir a soporte que la
+   elimine.
+8. Para el contador: cuenta de ITBMS retenido por clientes (gobierno y agentes de retención) para
+   cobros de enero; tasas de 10 % o 15 % si algún artículo las lleva.
 
-1. ¿Aprueba este plan y el punto de control doble (18 y 28 dic)?
-2. Contador: quién y qué días.
-3. Noche para la extracción completa de Sage (esta semana).
-4. Pedir cotización a MC Technologies en paralelo a HKA.
-5. Firmas de datos de A6.
-6. Plan B elegido de antemano: B1.
+## 9. Riesgos
+
+| Riesgo | Prob. | Respuesta |
+|---|---|---|
+| No hay producto QBO→HKA a tiempo | alta | A2 con tres frentes; B1 el 18 dic si no hay producto y DEMO |
+| Certificado vence el 17 ene y no se factura en ningún sistema | media | A3 hoy |
+| Contador no disponible | alta | A4 antes del jue 17 |
+| Cola de auditoría | alta | dos PR; comprobaciones automáticas; emergencia decidida antes |
+| La API no hace algo que el plan supone | alta | P1 a P6 el 15 y 16 dic |
+| Duplicados al reintentar una creación | media | idempotencia en el motor (P6) |
+| Saldos iniciales emitidos ante HKA, enviados o contados como ventas | media | candados de la sección 8.6 |
+| Contribuyentes sin ubicación DGI | alta | A8; nunca consumidor final con RUC |
+| Valuación de inventario distinta de la 12000 | alta | medir con A5 |
+| Balanza del 31 dic preliminar | segura | delta de cierre en enero |
+| ITBMS distinto en la real que en el sandbox | media | C3 |
+| Procesos largos cortados en T3 | alta | tandas cortas y reanudar; proponer correr las cargas largas en una sesión persistente del VPS (tmux) |
+| Feriado del 21 dic y medios días | segura | calendario de la sección 1 |
+| Notas de crédito y retenciones de enero sobre facturas de 2026 | segura | caso en C2; cuenta de retención |
+| Ventas web del 1 al 3 ene y documentos abiertos no contables | segura | C5 y D5 |
+| Banca en línea de la real descarga movimientos | media | C0 |
+| Dependencia de Isaac en diciembre | media | firmas en una sesión; fechas fijas |
+| Token de Intuit vence en el corte | baja | D4 |
+| Maestros en la real no se borran, solo se desactivan | segura | tanda piloto de 5 |
+
+## 10. Plan B1 (decidido de antemano)
+
+Se activa el **18 dic** si no hay producto QBO→HKA con DEMO o no hay contador; o el **22 o 23 dic**
+si falla el control técnico. Así no se cargan miles de maestros que luego habría que mantener.
+
+- Enero se factura en Sage como hoy. El certificado se renueva igual (vence el 17 ene).
+- En diciembre se cargan solo cuentas y proveedores en la real; clientes y artículos en la segunda
+  quincena de enero.
+- El contador cierra 2026 en Sage con calma; el ensayo general se repite con la balanza real del
+  31 dic entre el 12 y el 16 ene.
+- La apertura al 31 ene incluye los **ingresos, costos y gastos acumulados de enero** por cuenta,
+  para que 2027 esté completo en QBO.
+- Hitos propios: integrador contratado el 8 ene, DEMO aprobado el 22 ene, decisión el 25 ene.
+- Si el 31 ene tampoco se puede, el siguiente fin de mes (28 feb).
+- Descartado B2 (facturar a mano en el portal de HKA y copiar en QBO): unas 45 facturas al día.
+
+## 11. Decisiones que necesita Isaac
+
+1. Aprobar la versión 2 y los cinco controles, con B1 automático el 18 dic si no hay producto
+   QBO→HKA con DEMO o no hay contador.
+2. Mañana mar 15: llamar a HKA a primera hora, pedir cotización y DEMO a MC Technologies y a un
+   segundo integrador, y preguntar a Best Software.
+3. Iniciar ya la renovación del certificado digital.
+4. Nombre y fechas del contador antes del jue 17.
+5. Noche para la extracción de Sage: propuesta, mar 15.
+6. Confirmar que **toda** escritura en QBO lleva doble auditoría (Astra y Gemini) en dos PR, y la
+   regla de emergencia del 1 al 3 ene.
+7. Dónde correr las cargas largas en la real: tu consola, como hasta ahora, o una sesión
+   persistente en el VPS.
+8. Ventas en Sage hasta el mediodía del 31 dic y conteo físico esa tarde o el sáb 2 ene.

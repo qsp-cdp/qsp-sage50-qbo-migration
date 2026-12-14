@@ -59,4 +59,53 @@ datos personales.
 
 ## Respuestas
 
-(Se añaden cuando estén las tres.)
+Recogidas el 2026-12-14, cada consultor con el mismo texto (consulta, plan v1 en 5524d42 y
+`docs/decisions.md`) y sin ver las otras respuestas. Las tres dicen **«viable con cambios»**.
+Texto completo fuera del repo: `/mnt/project-files/migracion-qbo/consulta-plan/` del proyecto de
+Claude y, el de Gemini, en el VPS `/home/claude/navegador/salidas/gemini-plan-2026-12-14.md`.
+
+| Consultor | Cómo | Hora (UTC) | Veredicto | Facturar el 4 ene |
+|---|---|---|---|---|
+| Fable 5.2 | subagente de Claude, solo lectura, leyó la rama | ~20:35 | viable con cambios | 15 % (≈50 % si el 18 dic hay conector existente con DEMO) |
+| GPT-6.3 Astra | `openai-auditor` en la PC Gerencia, `gpt-6.3-astra`, material como archivo | ~20:40 | viable con cambios | 35 % (65-75 % si el 18 dic están resueltas factura fiscal y apertura) |
+| Gemini 4 Carbon | T3 Code, Antigravity, High, Supervised, hilo 638e13f6; no pidió comandos | 20:19-20:27 | viable con cambios | 35 % (≈70 % con conector probado en DEMO y contador reservado) |
+
+### Coincidencias de los tres
+
+- Lo que decide el 4 ene es un conector QBO→HKA **que ya exista**, con DEMO; no un desarrollo a la
+  medida. Llamar a HKA el 15 dic, no el 16, y abrir integradores en paralelo.
+- El certificado digital (vence el 17 ene) es urgente en cualquier escenario.
+- La fase B no cabe en cuatro días: probar primero lo que puede fallar en la API (OBE con artículo
+  de servicio, cantidad y costo iniciales, reglas de precio, campos de cliente).
+- Datos fiscales en una tabla externa como fuente de verdad, con copia legible en QBO; no depender
+  de campos personalizados de cliente por API.
+- Faltan documentos abiertos de saldo inicial (notas de crédito, anticipos, saldos negativos) y la
+  partida a partida de bancos en tránsito.
+- Shopify nunca por asiento diario.
+- B1 es el plan B correcto, con los resultados de enero dentro de la apertura del 31 ene.
+- Auditorías lentas: probabilidad alta.
+
+### Aportes propios
+
+- **Fable**: cuatro bloqueantes; dos nuevos: idempotencia al crear (identificador de petición y
+  marca propia: los candados de la limpieza solo cubrían actualizaciones) y candados para que los
+  saldos iniciales no se emitan ante HKA, no se envíen ni cuenten como ventas. OBE debe dar 0 sin
+  asiento de cierre; delta de cierre en enero; vuelta atrás hasta el 8 ene; conteo físico al
+  mediodía del 31 o el 2 ene; decisión final el 23 dic.
+- **Astra**: cuatro caminos críticos independientes; controles el 16, 18, 22, 28 dic y 3 ene; una
+  factura de prueba no basta; B4 depende de B5; tabla Sage→QBO; D1 también para cambios; delta
+  final el 31; no pasar a consumidor final a quien tiene RUC; aclarar «Sol o doble auditoría».
+- **Gemini**: el feriado del 20 dic se traslada al **lunes 21** (comprobado: Telemetro y La
+  Estrella); en la real faltan las cuentas de sistema de CxC, CxP, OBE y Fondos no depositados;
+  paso de configuración B0; cargar clientes y artículos en la real solo después de probar en DEMO;
+  dos PR de escritura con doble auditoría; sandbox con balance en 0 para el ensayo; correr cargas
+  largas fuera de T3; retención de ITBMS; documentos no contables abiertos; tokens el 30 dic.
+
+### Diferencia a resolver
+
+Fable y Astra: un residuo de OBE no se lleva a ganancias acumuladas; Gemini: el redondeo de
+inventario se absorbe al cerrar OBE contra la 315 con firma del contador. En el plan v2: OBE debe
+dar 0 por sí sola; cualquier residuo es una diferencia que el contador explica y firma con su
+asiento aparte, nunca un cierre automático.
+
+Lo que cambió en el plan está en `docs/plan-de-accion.md` versión 2.
