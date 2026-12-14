@@ -31,6 +31,8 @@ Cubre lo que pidieron las dos auditorías de Astra del PR #23:
  21. 'conciliar' (13 dic, cliente 7422): un 'va' sin respuesta se cierra como hecho si QBO aplicó el
      cambio, se anula si no llegó, y para si alguien más lo tocó; después aplicar y revertir siguen.
      También: cliente con 'post' sin 'hecho' (con y sin cambio ajeno) y cuentas en sus dos escrituras.
+ 22. --conservar con TODAS las cuentas de un subtipo de sistema repetido (14 dic, RetainedEarnings
+     315 y 422): se conservan todas, sin bloqueo; si falta alguna, sigue el bloqueo.
 
 Uso: python3 qbo/prueba_limpiar_simulada.py   (exit 0 = todo pasa)
 """
@@ -701,6 +703,31 @@ def main():
             comprobar("conciliar: cuenta con la 2.ª escritura sin respuesta → hecho; aplicar, verificar y revertir EXACTO",
                       rc1 == 0 and "anotado como hecho" in s1 and rc2 == 0 and rc3 == 0 and rc4 == 0
                       and foto() == inicial, s1 + s2 + s3 + s4)
+
+        # 22. Conservar todas las de un subtipo de sistema repetido
+        le.CARPETA = Path(tmp) / "limpieza-dos-sistema"
+        nueva_empresa()
+        EMPRESA.reg["Account"]["348"] = {"Id": "348", "SyncToken": "0", "Name": "Inventario 3", "AcctNum": None,
+                                         "Active": True, "AccountType": "Other Current Asset",
+                                         "AccountSubType": "Inventory", "CurrentBalance": 0}
+        rc, s = correr("plan", "real", "--conservar", "347,334")
+        comprobar("dos de tres Inventory nombradas: sigue el bloqueo", rc != 0 and "BLOQUEO" in s, s)
+        del EMPRESA.reg["Account"]["348"]
+        inicial = foto()
+        rc, s = correr("plan", "real", "--conservar", "347,334")
+        h = huella_de(s)
+        plan = json.loads(sorted((le.CARPETA / "real").glob("plan-*.json"))[-1].read_text())
+        ids = {x["Id"] for x in plan["pasos"] if x["tipo"] == "Account"}
+        comprobar("todas las Inventory nombradas: se conservan las dos, sin bloqueo y fuera de los pasos",
+                  rc == 0 and "BLOQUEO" not in s and {"347", "334"} <= set(plan["conservadas"])
+                  and not ids & {"347", "334"}, s)
+        rc, s = correr("aplicar", "real", "--huella", h, "--todo")
+        rc2, s2 = correr("verificar", "real", "--huella", h)
+        c = EMPRESA.reg["Account"]
+        comprobar("…aplicar y verificar pasan y las dos siguen intactas",
+                  rc == 0 and rc2 == 0 and c["347"]["SyncToken"] == "0" and c["334"]["SyncToken"] == "0", s + s2)
+        rc, s = correr("revertir", "real", "--huella", h)
+        comprobar("…revertir deja todo EXACTO", rc == 0 and foto() == inicial, s)
 
     print("\n" + ("TODO PASA" if not FALLOS else f"{len(FALLOS)} FALLAN"))
     return 0 if not FALLOS else 1

@@ -72,3 +72,10 @@ del plan; si vence, plan nuevo con `--conservar 347,315,295` y nueva firma.
 - Gemini 4 Carbon (hilo 1cc7ed2b, aae7f00): APTO, 74 de 74. Baja: `reusar` del sandbox tras un
   diario de `conciliar`. Matices del plan nuevo con `--conservar 347,315,295`: aplicar y verificar sin
   demora (un cambio de SyncToken de la 295 los para sin escribir); revertir primero el plan nuevo.
+
+## 14 dic · PR 31 (conservar las dos RetainedEarnings, 315 y 422)
+
+Astra ronda 5 (hilo 854a0aef) y Gemini (hilo f46f030b), sobre 651ec0d: APTO los dos, 77 de 77.
+Bajo, aplicado: `conservadas` se compara ordenada (el orden de QBO podía parar `aplicar` sin motivo).
+Medio, pendiente para la carga: `crear_cuentas.py` debe fijar 39005 → Id 315 y excluir la 422; comprobar
+si QBO deja renombrar la 315 con la 422 activa. Antes de firmar: 295, 315, 346, 347 y 422 fuera de los pasos.

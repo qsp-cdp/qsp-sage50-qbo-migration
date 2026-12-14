@@ -132,3 +132,10 @@ orquestador directo de T3 Code: abre los hilos, despacha y recoge; Isaac solo de
 ser el orquestador directo en T3 Code»), además de coach de Isaac y líder del proyecto («Tu rol es
 orquestador del proyecto dentro de T3, mi coach y lider del proyecto»).
 Quién decidió: Isaac, en el chat del proyecto, 12 dic 2026.
+
+## 2026-12-14 La cuenta 422 (segunda «Ganancias acumuladas») se conserva
+Decisión: QuickBooks rechaza cualquier cambio a la 422 («Solo puede haber una cuenta del tipo de
+detalles Ganancias acumuladas»), porque ya existe la 315. Se deja como está, activa y sin saldo, junto
+a la 315; los planes de limpieza la excluyen con `--conservar 347,315,295,422`. El cargador de cuentas
+debe usar la 315.
+Quién decidió: Isaac, en una tarjeta de decisión («Sí, concilia y haz el plan»), tras la parada en la 422.
