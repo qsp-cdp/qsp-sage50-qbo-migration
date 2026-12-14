@@ -35,6 +35,16 @@ Feriados: **lunes 21 dic** (el duelo nacional del 20 cae domingo y se traslada; 
 Telemetro y La Estrella), 25 dic y 1 ene; 24 y 31 dic son medios días en la práctica. Quedan
 **unos 10 días hábiles** para terceros (HKA, integradores, contador).
 
+### Cambio del 14 dic: cierre de facturación el 23 dic (decidido por Isaac, condicionado)
+
+Si el **mar 22 dic** se cumplen los cinco criterios de «avance sólido» (ver `docs/decisions.md`),
+la última factura en Sage es el **mié 23 dic**. Del 24 al 31 no hay ventas ni recepción de
+mercancía (Sage sigue para cobros, pagos y planilla); conteo físico el 24; del 28 al 30 ensayo
+completo con los datos reales del 23 y pruebas en DEMO; del 1 al 3 ene solo se carga lo que se
+movió del 24 al 31 (cobros, pagos, bancos, planilla). Pedidos web se facturan en QBO el 4 ene. El
+Control 3 del 23 dic pasa al 22 dic. Si falta un criterio, se sigue facturando en Sage y B1. Este
+cambio se consulta a los tres consultores el 15 dic.
+
 ## 2. Estado al 14 dic
 
 Hecho: empresa real limpia y verificada (983 clientes viejos inactivos; 9 cuentas activas: 347

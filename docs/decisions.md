@@ -124,3 +124,16 @@ detalles Ganancias acumuladas»), porque ya existe la 315. Se deja como está, a
 a la 315; los planes de limpieza la excluyen con `--conservar 347,315,295,422`. El cargador de cuentas
 debe usar la 315.
 Quién decidió: Isaac, en una tarjeta de decisión («Sí, concilia y haz el plan»), tras la parada en la 422.
+
+## 2026-12-14 Cierre de facturación en Sage el 23 dic, condicionado
+Contexto: plan de acción v2 (`docs/plan-de-accion.md`) y consulta a los tres consultores del 14 dic.
+Decisión: si el martes 22 dic se cumplen los cinco criterios de «avance sólido» (conector QBO→HKA
+existente con una factura con CUFE en DEMO; los dos PR de escritura aptos de Astra y Gemini; ensayo
+de saldos cuadrado en sandbox; cuentas y proveedores en la real y clientes y artículos con plan sin
+bloqueos; certificado en trámite con fecha y contador con fecha), la última factura en Sage es el
+23 dic. Del 24 al 31 dic no hay ventas ni recepción de mercancía; Sage sigue para cobros, pagos y
+planilla hasta el 31. Pedidos web se toman y se facturan en QBO el 4 ene. 28 a 30 dic: pruebas con
+los datos reales del 23. Si falta un criterio, se sigue facturando en Sage y el corte pasa al 31 ene.
+Quién decidió: Isaac, en el chat del proyecto («Hay posibilidades que podemos hacer un cierre el día
+23 de diciembre… Eso podría autorizarlo… Siempre y cuando tengamos un avance sólido» y «Si, asi como
+indicas»). Pendiente: pasar el cambio por los tres consultores el 15 dic.
