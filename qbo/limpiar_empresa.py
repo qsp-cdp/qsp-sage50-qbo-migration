@@ -1142,7 +1142,7 @@ def main():
                             sin_numero=op["sin_numero"], borrar_datos=op["borrar_datos"])
             if ahora["bloqueos"]:
                 raise qs.ErrorQBO("La empresa cambió desde el plan (hay bloqueos). Repite 'plan'.")
-            if ahora["conservadas"] != plan["conservadas"]:
+            if sorted(ahora["conservadas"]) != sorted(plan["conservadas"]):
                 raise qs.ErrorQBO("Las cuentas de sistema conservadas ya no son las del plan. Repite 'plan'.")
             nuevos = {(x["tipo"], x["Id"]) for x in ahora["pasos"]} - {(x["tipo"], x["Id"]) for x in plan["pasos"]}
             if nuevos:
