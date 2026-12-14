@@ -14,27 +14,41 @@
 
 ## Equipo
 
-Desde el 2026-12-01 **T3 Code, en el VPS, es el espacio de trabajo**: ahí se
-escribe el código y los documentos, por rama y PR en borrador. El **proyecto de
-Claude coordina**: plan, encargos, decisiones y aprobaciones de Isaac, registro de
-tareas y comprobación de los hallazgos. El reparto vigente está en
+**Todo se hace desde T3 Code, en el VPS, y todo se revisa** (Isaac, 2026-12-01 y
+2026-12-12). Ahí se escribe, se revisa, se audita y se consulta; el **proyecto
+de Claude coordina**: plan, encargos, decisiones y palabras de Isaac, registro y
+comprobación de hallazgos. Del esquema del CDP se toman el informe en el PR, las
+reglas de carga y las reglas aprendidas. Reparto vigente:
 `docs/operations/reparto-modelos.md`.
 
-- Escribe, en un hilo de T3 Code sobre la copia de escritura, el modelo que fija el
-  reparto (Claude, aprobado por Isaac el 2026-12-01). Solo en su rama.
-- Revisan y auditan, en hilos de T3 Code **de solo lectura**, los roles de
-  `.codex/agents/` y `GEMINI.md`, sobre la copia de lectura (dueño `claude`), que
-  T3 Code no puede modificar. Antes de pegar el encargo se comprueba en el
-  hilo el modelo y el modo de permisos: si dice escritura, se cambia o no se usa.
-- Quien escribe un cambio no lo revisa, y quien revisa es de otra familia de
-  modelos que quien escribe.
+El proyecto de Claude es el **orquestador directo de T3 Code** (Isaac,
+2026-12-12: «tú debes ser el orquestador directo en T3 Code»): abre los hilos,
+pega los encargos, despacha consultas y auditorías, lee los resultados y los
+deja en el PR. Isaac no hace de mensajero: decide y da sus palabras. Claude es
+además coach de Isaac y líder del proyecto (Isaac, 2026-12-12: «Tu rol es
+orquestador del proyecto dentro de T3, mi coach y lider del proyecto»): propone
+el siguiente paso, empuja el plan hacia las fechas y le explica cada decisión en
+lenguaje llano, un paso a la vez.
 
-Lo delicado lleva consulta previa y dos auditorías en serie, ambas de Astra y
-Gemini Carbon (ver `docs/operations/consulta-previa.md`); su opinión es consejo. Máximo dos
-escritores a la vez y una
-sola revisión o auditoría a la vez, contada entre todos los proyectos que
-comparten el VPS (Isaac, 2026-11-30). Revisores y auditoría no lanzan subtareas. Toda prueba
-lleva límite de tiempo y ningún proceso hijo lanza otro igual.
+- Escribe Claude en un hilo de T3 Code (proveedor «Claude») sobre la copia de
+  escritura, en su rama y PR en borrador. Puede lanzar ayudantes de
+  `.claude/agents/` (máximo dos escribiendo a la vez).
+- Revisan y auditan, en hilos **nuevos de solo lectura** sobre la copia de
+  lectura (dueño `claude`), Sol, Astra 6.3, Gemini Carbon y Fable 5.2. Antes
+  de pegar el encargo se comprueba en el hilo el modelo y el modo de permisos:
+  si dice escritura, se cambia o no se usa.
+- Fable 5.2, Astra 6.3 y Gemini Carbon tienen dos papeles: **consultores**
+  antes de un paso delicado (`docs/operations/consulta-previa.md`) y
+  **auditores** después. Su opinión es consejo; decide Isaac.
+- Ningún PR se integra sin revisión. Quien escribe un cambio no lo revisa, y la
+  revisión que cuenta como independiente es de otra familia de modelos que
+  quien escribe.
+
+Máximo dos escritores a la vez y una sola revisión o auditoría de T3 Code a la
+vez, contada entre todos los proyectos que comparten el VPS (Isaac,
+2026-11-30). Nadie actualiza herramientas del VPS (Codex, Antigravity, T3
+Code) con hilos en marcha. Revisores y auditores no lanzan subtareas. Toda
+prueba lleva límite de tiempo y ningún proceso hijo lanza otro igual.
 
 ## Invariantes de la migración
 
@@ -54,5 +68,5 @@ lleva límite de tiempo y ningún proceso hijo lanza otro igual.
 ## Cierre
 
 Devuelve SHA, archivos, pruebas con resultado, límites, hallazgos y siguiente
-paso. El orquestador actualiza el registro de tareas antes de terminar.
+paso. Antes de cambiar código, lee `docs/operations/reglas-aprendidas.md`. El orquestador actualiza el registro de tareas antes de terminar.
 Procedimiento completo: `docs/operations/agent-workflow.md`.
