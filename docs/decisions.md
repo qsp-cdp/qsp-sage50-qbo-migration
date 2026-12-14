@@ -107,3 +107,10 @@ código 6000). Se dejó con su nombre y número originales, activa, y se conserv
 limpieza la excluyen con `--conservar 347,315,295`. Si hubiera que revertir toda la limpieza, se
 revierte primero el plan nuevo y después el 4dded91d3ad0 del 12 dic (cada huella cubre lo suyo).
 Quién decidió: Isaac, en una tarjeta de decisión («Intégralo y sigue», PR 27), tras la parada en la 295.
+
+## 2026-12-14 La cuenta 422 (segunda «Ganancias acumuladas») se conserva
+Decisión: QuickBooks rechaza cualquier cambio a la 422 («Solo puede haber una cuenta del tipo de
+detalles Ganancias acumuladas»), porque ya existe la 315. Se deja como está, activa y sin saldo, junto
+a la 315; los planes de limpieza la excluyen con `--conservar 347,315,295,422`. El cargador de cuentas
+debe usar la 315.
+Quién decidió: Isaac, en una tarjeta de decisión («Sí, concilia y haz el plan»), tras la parada en la 422.

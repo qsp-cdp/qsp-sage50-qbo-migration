@@ -397,6 +397,10 @@ def planear(datos, conservar_ids, prefijo="", revisado=(), sin_numero="vaciar", 
             conservadas.append(cand[0]["Id"])
         elif len(cand) > 1 and len(elegidas) == 1:
             conservadas.append(elegidas[0]["Id"])
+        elif len(cand) > 1 and len(elegidas) == len(cand):
+            # Isaac las nombró todas: se conservan todas (14 dic: QBO no deja tocar la 422, segunda
+            # RetainedEarnings, porque ya existe la 315)
+            conservadas.extend(a["Id"] for a in cand)
         elif len(cand) > 1:
             conservadas.extend(a["Id"] for a in cand)  # ninguna se toca hasta decidir
             bloqueos.append(f"hay {len(cand)} cuentas activas {sub} (Id {', '.join(a['Id'] for a in cand)}): "
