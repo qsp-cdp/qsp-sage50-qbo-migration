@@ -22,7 +22,7 @@ B028="93414588""08616337"  # b028, partido a propósito
 ARCHIVO="$HOME/.qsp-qbo/realm_sandbox_vacio"
 CONTENIDO="$(cat "$ARCHIVO" 2>/dev/null; echo x)" || CONTENIDO="x"  # una sola lectura; la x guarda los saltos finales
 CONTENIDO="${CONTENIDO%x}"
-LINEAS="$(printf '%s' "$CONTENIDO" | grep -c '')"
+LINEAS="$(printf '%s' "$CONTENIDO" | grep -c '' || true)"  # 0 si falta o está vacío
 REALM="$(printf '%s' "$CONTENIDO" | tr -d '\n')"
 # Una sola línea, solo dígitos, sin cero inicial (así b028 no entra disfrazado) y distinta de b028.
 if [ "$LINEAS" -ne 1 ] || ! printf '%s' "$REALM" | grep -Eqx '[1-9][0-9]{7,19}' || [ "$REALM" = "$B028" ]; then
