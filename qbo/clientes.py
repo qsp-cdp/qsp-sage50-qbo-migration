@@ -28,6 +28,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -142,18 +143,22 @@ def armar_plan(filas):
     for grupo in grupos.values():
         if len(grupo) > 1:
             for c in grupo:
-                c["cuerpo"]["DisplayName"] = f"{c['cuerpo']['DisplayName']} [{c['sage_id']}]"
+                sufijo = f" [{c['sage_id']}]"
+                c["cuerpo"]["DisplayName"] = c["cuerpo"]["DisplayName"][:MAX["DisplayName"] - len(sufijo)] + sufijo
                 c["problemas"] = sorted(set(c["problemas"]) | {"nombre_repetido_pendiente_fusion"})
-    vistos = {}
+    finales = {}
     for c in clientes:
-        k = c["cuerpo"]["DisplayName"].casefold()
-        if k in vistos:  # no debería pasar tras el sufijo; si pasa, es bloqueo
-            c["problemas"] = sorted(set(c["problemas"]) | {"bloqueo_nombre_duplicado"})
-        vistos[k] = c["sage_id"]
+        finales.setdefault(c["cuerpo"]["DisplayName"].casefold(), []).append(c)
+    for grupo in finales.values():
+        if len(grupo) > 1:  # el sufijo chocó con un nombre literal: se bloquean todos los del grupo
+            for c in grupo:
+                c["problemas"] = sorted(set(c["problemas"]) | {"bloqueo_nombre_duplicado"})
     base = json.dumps(clientes, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     huella = hashlib.sha256(base.encode("utf-8")).hexdigest()[:12]
     for c in clientes:
         c["cuerpo"]["Notes"] += f"\nMIG {huella} {c['sage_id']}"
+        if len(c["cuerpo"]["Notes"]) > MAX["Notes"]:
+            c["problemas"] = sorted(set(c["problemas"]) | {"bloqueo_notas_largas"})
     return {"huella": huella, "clientes": clientes}
 
 
@@ -161,6 +166,19 @@ def fuera_del_repo(ruta):
     ruta = Path(ruta).expanduser().resolve()
     if ruta == RAIZ or RAIZ in ruta.parents:
         raise SystemExit(f"ERROR: {ruta} está dentro del repo; el plan lleva datos personales. Usa {CARPETA}.")
+    return ruta
+
+
+def escribir_privado(ruta, texto, modo="w"):
+    """Crea o abre el archivo con permisos 600 desde el inicio, en una carpeta 700 fuera del repo."""
+    ruta = fuera_del_repo(ruta)
+    ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    ruta.parent.chmod(0o700)
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if modo == "a" else os.O_TRUNC)
+    fd = os.open(ruta, flags, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, modo, encoding="utf-8") as fh:
+        fh.write(texto)
     return ruta
 
 
@@ -174,9 +192,7 @@ def modo_plan(args):
         print("ERROR: el CSV está vacío, no trae sage_id o lo repite.", file=sys.stderr)
         return 2
     plan = armar_plan(filas)
-    salida.parent.mkdir(parents=True, exist_ok=True)
-    salida.write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
-    salida.chmod(0o600)
+    escribir_privado(salida, json.dumps(plan, ensure_ascii=False, indent=1))
     conteo = {}
     for c in plan["clientes"]:
         for p in c["problemas"]:
@@ -235,6 +251,9 @@ def modo_muestra(args):
 
     plan = json.loads(fuera_del_repo(args.plan).read_text(encoding="utf-8"))
     huella, todos = plan["huella"], plan["clientes"]
+    if not 1 <= args.n <= 100:
+        print("ERROR: --n va de 1 a 100 (es una muestra).", file=sys.stderr)
+        return 2
     paso = max(1, len(todos) // args.n)
     muestra = todos[::paso][:args.n]  # repartida por todo el plan, determinista
     try:
@@ -248,10 +267,8 @@ def modo_muestra(args):
         print("ERROR: " + str(e), file=sys.stderr)
         return getattr(e, "exit_code", 2)
 
-    CARPETA.mkdir(parents=True, exist_ok=True)
-    diario = CARPETA / f"diario-sandbox-{huella}.jsonl"
-    marca = f"MIG {huella} "
-    hechos, errores, malos, ya = [], 0, 0, 0
+    diario = escribir_privado(CARPETA / f"diario-sandbox-{huella}.jsonl", "", "a")
+    hechos, errores, malos, ya, p6 = [], 0, 0, 0, None
     with open(diario, "a", encoding="utf-8") as dj:
         for i, c in enumerate(muestra):
             cuerpo, sid = c["cuerpo"], c["sage_id"]
@@ -262,11 +279,13 @@ def modo_muestra(args):
             previo = ocupados.get(cuerpo["DisplayName"].casefold())
             if previo:
                 ent, r = previo
-                if ent == "Customer" and marca + sid in (r.get("Notes") or ""):
+                propia = ent == "Customer" and f"MIG {huella} {sid}" in (r.get("Notes") or "").splitlines()
+                if propia and r.get("Active", True):
                     ya += 1
                     hechos.append((c, r["Id"]))
                     continue
-                print(f"  {i + 1:3} bloqueo: el nombre ya lo usa un {ent} (Id {r['Id']}) sin la marca del plan")
+                motivo = "está inactivo" if propia else "sin la marca exacta del plan"
+                print(f"  {i + 1:3} bloqueo: el nombre ya lo usa un {ent} (Id {r['Id']}) {motivo}")
                 malos += 1
                 continue
             rid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"qsp-mig/{huella}/{sid}"))
@@ -282,15 +301,23 @@ def modo_muestra(args):
             dj.write(json.dumps({"sage_id": sid, "requestid": rid, "qbo_id": creado["Id"]}) + "\n")
             dj.flush()
             hechos.append((c, creado["Id"]))
-            if i == 0:  # P6: mismo requestid otra vez
-                otra = cc.api_post(cfg, url, cuerpo)["Customer"]
-                q = f"select Id from Customer where DisplayName = '{cuerpo['DisplayName'].replace(chr(39), chr(92) + chr(39))}'"
-                n = len(qs.api_get(cfg, cc._url(realm, "query", query=q)).get("QueryResponse", {}).get("Customer", []))
-                ok = otra["Id"] == creado["Id"] and n == 1
-                print(f"  P6 idempotencia con requestid: {'OK' if ok else 'FALLA'} "
-                      f"(Id {creado['Id']} y {otra['Id']}, {n} con ese nombre)")
-                malos += 0 if ok else 1
+            if p6 is None:  # P6 en el primer cliente que se crea en esta corrida: mismo requestid otra vez
+                try:
+                    otra = cc.api_post(cfg, url, cuerpo)["Customer"]
+                    nombre_q = cuerpo["DisplayName"].replace("'", "\\'")
+                    q = f"select Id from Customer where DisplayName = '{nombre_q}'"
+                    n = len(qs.api_get(cfg, cc._url(realm, "query", query=q)).get("QueryResponse", {}).get("Customer", []))
+                    p6 = otra["Id"] == creado["Id"] and n == 1
+                    print(f"  P6 idempotencia con requestid: {'OK' if p6 else 'FALLA'} "
+                          f"(Id {creado['Id']} y {otra['Id']}, {n} con ese nombre)")
+                except qs.ErrorQBO as e:
+                    p6 = False
+                    print(f"  P6 idempotencia con requestid: FALLA, error de la API: {str(e)[:300]}")
+                malos += 0 if p6 else 1
 
+    if p6 is None and len(hechos) > ya:
+        malos += 1
+        print("  P6 no corrió aunque se crearon clientes")
     for c, cid in hechos:
         dif = diferencias(c["cuerpo"], leer_cliente(cfg, realm, qs, cc, cid))
         if dif:

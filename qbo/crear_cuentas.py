@@ -237,9 +237,14 @@ def probar_sistema():
     if realm != qs.SANDBOX_REALM_ID:
         raise qs.ErrorQBO("Los tokens no son de la empresa de pruebas Advanced. No se hace nada.", 2)
     existentes = {c["Name"]: c for c in cuentas_actuales(cfg, realm)}
+    fallos = 0
     for tipo, subtipo in PRUEBA_SISTEMA:
         nombre = f"PRUEBA-MIG {subtipo}"
-        c = existentes.get(nombre)
+        c = existentes.get(nombre) or existentes.get(nombre + " (deleted)")
+        if c and c.get("AccountSubType") != subtipo:
+            print(f"  {subtipo:22} ya existe «{c['Name']}» con otro subtipo (Id {c['Id']}): no se toca")
+            fallos += 1
+            continue
         try:
             if not c:
                 c = api_post(cfg, _url(realm, "account"),
@@ -250,10 +255,14 @@ def probar_sistema():
                 cuerpo = {k: v for k, v in c.items() if k not in ("MetaData", "CurrentBalance",
                           "CurrentBalanceWithSubAccounts", "FullyQualifiedName", "domain")}
                 cuerpo["Active"] = False
-                api_post(cfg, _url(realm, "account"), cuerpo)
+                try:
+                    api_post(cfg, _url(realm, "account"), cuerpo)
+                except qs.ErrorQBO as e:
+                    fallos += 1
+                    print(f"  {subtipo:22} no se pudo desactivar la de prueba: {str(e)[:250]}")
         except qs.ErrorQBO as e:
             print(f"  {subtipo:22} RECHAZA: {str(e)[:250]}")
-    return 0
+    return 1 if fallos else 0
 
 
 def plan_real():

@@ -7,6 +7,11 @@
 -- qbo/clientes.py plan. Los clientes creados después de la última copia completa salen sin datos
 -- fiscales ni dirección (columna en_copia_completa = false).
 --
+-- Saldo y tipo G salen de la copia completa: para el arranque hay que correrla sobre la copia del corte
+-- (extracción A5 y la final), no sobre la de julio; con la de julio un cliente que ya pagó entra por su saldo
+-- viejo y una institución nueva sin factura queda fuera. Correrla antes del 1 ene 2027: si el feed ya trae
+-- una factura de 2027, la última factura no dice si hubo otra en 2026.
+--
 -- Uso típico: psql "$URL" -v ON_ERROR_STOP=1 --csv -f scripts/clientes_arranque.sql > ~/.qsp-qbo/clientes/arranque.csv
 
 with dir as (
@@ -38,7 +43,7 @@ base as (
            coalesce(nullif(r.balance, '')::numeric, 0)          as saldo_julio,
            f.lastinvoicedate                                    as ultima_factura,
            (r.customerid is not null)                           as en_copia_completa,
-           (f.lastinvoicedate >= '2026-01-01')                  as por_factura_2026,
+           (f.lastinvoicedate between '2026-01-01' and '2026-12-31') as por_factura_2026,
            (coalesce(nullif(r.balance, '')::numeric, 0) <> 0)   as por_saldo,
            (upper(trim(coalesce(r.customfield3, ''))) = 'G')    as por_institucional
       from sage_qbo.feed_customers f
