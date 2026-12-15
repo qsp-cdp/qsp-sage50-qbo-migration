@@ -136,4 +136,4 @@ planilla hasta el 31. Pedidos web se toman y se facturan en QBO el 4 ene. 28 a 3
 los datos reales del 23. Si falta un criterio, se sigue facturando en Sage y el corte pasa al 31 ene.
 Quién decidió: Isaac, en el chat del proyecto («Hay posibilidades que podemos hacer un cierre el día
 23 de diciembre… Eso podría autorizarlo… Siempre y cuando tengamos un avance sólido» y «Si, asi como
-indicas»). Pendiente: pasar el cambio por los tres consultores el 15 dic.
+indicas»); confirmó por separado ventas, recepciones y pedidos web («Si», 14 dic 19:29 hora de Panamá). Pendiente: pasar el cambio por los tres consultores el 15 dic.
