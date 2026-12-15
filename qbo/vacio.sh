@@ -5,6 +5,7 @@
 # Solo admite modos que hablan con el sandbox (sin renovar ni tocar el secreto) y ningún argumento que nombre
 # la empresa real. 'renovar' no hace falta: los demás modos renuevan solos tras comprobar la empresa.
 set -e
+cd "$(dirname "$0")/.."  # siempre los scripts de este checkout
 case "$1 $2" in
   "qbo/qbo_sandbox.py estado"|"qbo/qbo_sandbox.py empresa"|"qbo/qbo_sandbox.py conectar") ;;
   "qbo/crear_cuentas.py plan"|"qbo/crear_cuentas.py aplicar"|"qbo/crear_cuentas.py probar-sistema") ;;
@@ -15,9 +16,11 @@ for a in "$@"; do
   case "$a" in *real*|*produccion*) echo "vacio.sh: argumento no permitido: $a" >&2; exit 2 ;; esac
 done
 B028="93414588""08616337"  # b028, partido a propósito
-REALM="$(cat "$HOME/.qsp-qbo/realm_sandbox_vacio" 2>/dev/null)" || REALM=""
-if [ "$(printf '%s\n' "$REALM" | wc -l)" -ne 1 ] || ! printf '%s' "$REALM" | grep -Eqx '[0-9]{8,20}' \
-   || [ "$REALM" = "$B028" ]; then
+ARCHIVO="$HOME/.qsp-qbo/realm_sandbox_vacio"
+LINEAS="$(grep -c '' "$ARCHIVO" 2>/dev/null)" || LINEAS=0
+REALM="$(cat "$ARCHIVO" 2>/dev/null)" || REALM=""
+# Una sola línea, solo dígitos, sin cero inicial (así b028 no entra disfrazado) y distinta de b028.
+if [ "$LINEAS" -ne 1 ] || ! printf '%s' "$REALM" | grep -Eqx '[1-9][0-9]{7,19}' || [ "$REALM" = "$B028" ]; then
   echo "vacio.sh: ~/.qsp-qbo/realm_sandbox_vacio debe tener solo el Id numérico del sandbox vacío (no el de b028)" >&2
   exit 2
 fi
