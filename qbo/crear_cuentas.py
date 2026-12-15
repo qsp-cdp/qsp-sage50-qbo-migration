@@ -11,6 +11,7 @@ Toma las cuentas de scripts/generar_mapeo_cuentas.py (las de Sage en uso, decisi
 Uso (como usuario codex, desde la raíz del repo):
     python3 qbo/crear_cuentas.py plan       # solo lee el sandbox y dice qué haría
     python3 qbo/crear_cuentas.py aplicar    # crea y renombra en el sandbox
+    python3 qbo/crear_cuentas.py plan --empresa real   # solo LEE la empresa real (qbo_produccion.py)
 
 Reglas (consulta a Fable 5.2, Astra 6.2 y Gemini Carbon del 3 dic 2026):
   - Cualquier bloqueo (cuenta de sistema ausente o ambigua, choque de número o nombre) impide
@@ -19,7 +20,9 @@ Reglas (consulta a Fable 5.2, Astra 6.2 y Gemini Carbon del 3 dic 2026):
   - Antes de escribir guarda un respaldo de cuentas y preferencias fuera del repo.
   - Al final relee y compara cada cuenta por Id, estado, número, nombre, tipo y subtipo; cualquier
     diferencia da código 1. Un segundo 'plan' debe proponer cero escrituras.
-Solo habla con el sandbox (conexión y tokens de qbo_sandbox.py, URL fija). No toca la empresa real.
+Escribe solo en el sandbox (conexión y tokens de qbo_sandbox.py, URL fija). Con --empresa real solo
+existe 'plan', que lee con qbo_produccion.py (módulo sin funciones de escritura). En la real, Ganancias
+acumuladas es la cuenta de Id 315 (la 422 es una segunda que QBO no deja tocar): se elige por Id.
 Exit codes: 0 = OK · 1 = bloqueos o errores de la API · 2 = error de uso o de entorno.
 """
 
@@ -89,11 +92,18 @@ def api_post(cfg, url, cuerpo):
             raise
 
 
-def cuentas_actuales(cfg, realm):
+# Cuentas de sistema que en la empresa real se eligen por Id y no por subtipo (decisión del 14 dic 2026).
+FIJAS_REAL = {"39005": "315"}
+
+
+def cuentas_actuales(cfg, realm, leer=None):
+    """leer(ruta_relativa) para la real; sin él, GET al sandbox."""
+    leer = leer or (lambda ruta: qs.api_get(cfg, f"{qs.API_BASE}/v3/company/{realm}/{ruta}"))
     cuentas, inicio = [], 1
     while True:
         q = f"select * from Account where Active in (true, false) startposition {inicio} maxresults 1000"
-        lote = qs.api_get(cfg, _url(realm, "query", query=q)).get("QueryResponse", {}).get("Account", [])
+        ruta = "query?" + urllib.parse.urlencode({"query": q, "minorversion": MINOR})
+        lote = leer(ruta).get("QueryResponse", {}).get("Account", [])
         cuentas += lote
         if len(lote) < 1000:
             return cuentas
@@ -115,7 +125,7 @@ def coincide(c, f, ids=None):
             and c.get("AccountSubType") == f["qbo_account_subtype"])
 
 
-def planear(mapeo, existentes):
+def planear(mapeo, existentes, fijas=None):
     """Lista de pasos (accion, fila, cuenta_qbo_o_None, motivo). accion: crear, renombrar, ya está, bloqueo."""
     pasos = []
     # 1) Cuentas de sistema: se identifican primero, para que su Id no cuente como choque.
@@ -124,6 +134,9 @@ def planear(mapeo, existentes):
             continue
         subtipo, nombre_fabrica = SISTEMA[f["qbo_numero"]]
         cand = [c for c in existentes if c.get("AccountSubType") == subtipo and c.get("Active", True)]
+        if fijas and f["qbo_numero"] in fijas:
+            cand = [c for c in cand if c["Id"] == fijas[f["qbo_numero"]]]
+            nombre_fabrica = None
         hechas = [c for c in cand if coincide(c, f)]
         if not hechas and nombre_fabrica:
             cand = [c for c in cand if c["Name"] == nombre_fabrica]
@@ -210,10 +223,40 @@ def verificar(cfg, realm, mapeo):
     return not malas
 
 
+def plan_real():
+    """Solo lectura de la empresa real: qué haría el cargador allí (paso B1 del plan v2)."""
+    import qbo_produccion as qp  # solo GET: ese módulo no tiene funciones de escritura
+    try:
+        mapeo = leer_mapeo()
+        cfg = qp.config()
+        existentes = cuentas_actuales(cfg, qp.REALM_REAL, leer=lambda ruta: qp.api_get(cfg, ruta))
+    except (qs.ErrorQBO, qp.ErrorQBO, ValueError) as e:
+        print("ERROR: " + str(e), file=sys.stderr)
+        return getattr(e, "exit_code", 2)
+    pasos = planear(mapeo, existentes, fijas=FIJAS_REAL)
+    conteo = {}
+    for accion, *_ in pasos:
+        conteo[accion] = conteo.get(accion, 0) + 1
+    activas = sum(1 for c in existentes if c.get("Active", True))
+    print(f"Empresa REAL (solo lectura) · {len(existentes)} cuentas, {activas} activas · {len(mapeo)} del mapeo · "
+          + ", ".join(f"{k}: {v}" for k, v in sorted(conteo.items())))
+    for accion, f, _, motivo in pasos:
+        if accion in ("renombrar", "bloqueo", "ya está"):
+            print(f"  {accion:10} {f['qbo_numero']:8} {f['qbo_nombre']} · {motivo}")
+    print("Modo plan en la real: no se escribió nada.")
+    return 1 if conteo.get("bloqueo") else 0
+
+
 def main():
     p = argparse.ArgumentParser(description="Carga el plan de cuentas del mapeo en el sandbox de QBO")
     p.add_argument("modo", choices=["plan", "aplicar"])
+    p.add_argument("--empresa", choices=["sandbox", "real"], default="sandbox")
     args = p.parse_args()
+    if args.empresa == "real":
+        if args.modo != "plan":
+            print("ERROR: en la empresa real solo existe 'plan' (lectura).", file=sys.stderr)
+            return 2
+        return plan_real()
     try:
         mapeo = leer_mapeo()
         cfg = qs.leer_config()

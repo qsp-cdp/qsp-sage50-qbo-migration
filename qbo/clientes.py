@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+clientes.py · Plan de clientes para QBO y ensayo de carga en la empresa de PRUEBAS
+
+Paso B2 del plan de acción v2 (docs/plan-de-accion.md). Dos modos:
+
+    python3 qbo/clientes.py plan --entrada ARRANQUE.csv --salida PLAN.json
+        Fuera de línea, sin red. Lee la lista corta (salida de scripts/clientes_arranque.sql) y arma
+        un cliente de QBO por fila: nombre único, correo y teléfono, dirección y una línea fiscal fija
+        en las notas (RUC, DV, tipo y ubicación DGI). Imprime solo conteos, nunca datos de clientes.
+        Los datos fiscales se guardan aparte en el plan: dónde los lea el emisor de la factura
+        electrónica (notas, campo «Other», código postal) se decide después y se aplica desde el
+        mismo plan, sin rehacer la carga.
+
+    python3 qbo/clientes.py muestra --plan PLAN.json --n 30
+        Solo sandbox. Crea N clientes repartidos por todo el plan, los relee y compara campo por
+        campo. Prueba además la idempotencia (P6): reenvía el primero con el mismo requestid y exige
+        que QBO devuelva el mismo Id sin duplicarlo. Repetir no duplica: lo que ya existe con la
+        marca del plan cuenta como hecho.
+
+El plan y el diario llevan datos personales: van fuera del repo (por defecto ~/.qsp-qbo/clientes/).
+No hay modo para la empresa real: eso va en el motor común con candados (PR-M), auditado.
+Exit codes: 0 = OK · 1 = bloqueos, diferencias o errores de la API · 2 = error de uso o de entorno.
+"""
+
+import argparse
+import csv
+import hashlib
+import json
+import re
+import sys
+import unicodedata
+import uuid
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+CARPETA = Path.home() / ".qsp-qbo" / "clientes"
+TIPOS = {"J", "F", "N", "G", "E"}  # como vienen de Sage (customfield3); su traducción a la DGI no se decide aquí
+CORREO = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[A-Za-z]{2,}$")
+UBICACION = re.compile(r"^\d{1,2}-\d{1,2}-\d{1,2}$")  # provincia-distrito-corregimiento
+MAX = {"DisplayName": 500, "CompanyName": 100, "correo": 100, "telefono": 30, "Line": 500, "City": 255,
+       "PostalCode": 30, "Notes": 2000}
+
+
+def limpio(v):
+    """Sin caracteres de control ni espacios repetidos; vacío -> None."""
+    if v is None:
+        return None
+    v = "".join(" " if unicodedata.category(c).startswith("C") else c for c in str(v))
+    v = re.sub(r"\s+", " ", v).strip()
+    return v or None
+
+
+def ruc_util(v):
+    """Los RUC en ceros (00-00-00) son marcadores de Sage: se tratan como sin RUC."""
+    v = limpio(v)
+    return None if v is None or re.fullmatch(r"[0\-\s.]+", v) else v
+
+
+def correos(v):
+    partes = [p for p in re.split(r"[;,\s]+", limpio(v) or "") if p]
+    validos = [p for p in partes if CORREO.match(p)]
+    return validos, len(partes) - len(validos)
+
+
+def cliente(fila):
+    """Una fila del CSV -> cliente del plan (cuerpo para QBO + datos fiscales + problemas)."""
+    prob = []
+    nombre = limpio(fila.get("nombre"))
+    if not nombre:
+        prob.append("sin_nombre")
+        nombre = f"Cliente Sage {fila['sage_id']}"
+    if ":" in nombre:
+        prob.append("nombre_con_dos_puntos")
+    validos, malos = correos(fila.get("correo"))
+    correo = ", ".join(validos) or None
+    if malos:
+        prob.append("correo_invalido")
+    if correo and len(correo) > MAX["correo"]:
+        prob.append("correo_largo")
+        correo = validos[0]
+    tel, tel2 = limpio(fila.get("telefono")), limpio(fila.get("telefono2"))
+    for t in (tel, tel2):
+        if t and len(t) > MAX["telefono"]:
+            prob.append("telefono_largo")
+    if not correo and not tel and not tel2:
+        prob.append("sin_correo_ni_telefono")  # el CDP exige uno de los dos
+
+    en_copia = str(fila.get("en_copia_completa", "")).lower() in ("t", "true", "1")
+    ruc, dv = ruc_util(fila.get("ruc")), limpio(fila.get("dv"))
+    tipo = (limpio(fila.get("tipo")) or "").upper() or None
+    cp = limpio(fila.get("codigo_postal"))
+    ubic = cp if cp and UBICACION.match(cp) else None
+    if not en_copia:
+        prob.append("sin_copia_completa")  # creado después de la última copia de Sage: sin fiscales ni dirección
+    if not ruc:
+        prob.append("sin_ruc")
+    elif not dv:
+        prob.append("ruc_sin_dv")
+    if tipo and tipo not in TIPOS:
+        prob.append("tipo_desconocido")
+    if not tipo:
+        prob.append("sin_tipo")
+    if ruc and not ubic:
+        prob.append("contribuyente_sin_ubicacion_dgi")
+
+    linea1, linea2 = limpio(fila.get("linea1")), limpio(fila.get("linea2"))
+    if not linea1:
+        prob.append("sin_direccion")
+    dire = {k: v for k, v in {"Line1": linea1, "Line2": linea2, "City": limpio(fila.get("ciudad")),
+                              "CountrySubDivisionCode": limpio(fila.get("provincia")),
+                              "PostalCode": cp, "Country": limpio(fila.get("pais"))}.items() if v}
+    for k, v in dire.items():
+        if len(v) > MAX.get(k, MAX["Line"]):
+            prob.append("direccion_larga")
+            break
+
+    fiscal = {"ruc": ruc, "dv": dv, "tipo": tipo, "ubicacion": ubic}
+    cuerpo = {"DisplayName": nombre[:MAX["DisplayName"]], "CompanyName": nombre[:MAX["CompanyName"]],
+              "Notes": "FISCAL|" + "|".join(f"{k.upper()}={v or ''}" for k, v in fiscal.items())}
+    if len(nombre) > MAX["CompanyName"]:
+        prob.append("nombre_largo")
+    if correo:
+        cuerpo["PrimaryEmailAddr"] = {"Address": correo}
+    if tel:
+        cuerpo["PrimaryPhone"] = {"FreeFormNumber": tel[:MAX["telefono"]]}
+    if tel2:
+        cuerpo["Mobile"] = {"FreeFormNumber": tel2[:MAX["telefono"]]}
+    if dire:
+        cuerpo["BillAddr"] = dire
+    return {"sage_id": fila["sage_id"], "cuerpo": cuerpo, "fiscal": fiscal, "problemas": sorted(set(prob))}
+
+
+def armar_plan(filas):
+    clientes = [cliente(f) for f in filas]
+    # Nombres únicos (QBO exige DisplayName único entre clientes, proveedores y empleados, sin importar
+    # mayúsculas). Los repetidos no se fusionan aquí (eso lo firma Isaac): llevan el Id de Sage.
+    grupos = {}
+    for c in clientes:
+        grupos.setdefault(c["cuerpo"]["DisplayName"].casefold(), []).append(c)
+    for grupo in grupos.values():
+        if len(grupo) > 1:
+            for c in grupo:
+                c["cuerpo"]["DisplayName"] = f"{c['cuerpo']['DisplayName']} [{c['sage_id']}]"
+                c["problemas"] = sorted(set(c["problemas"]) | {"nombre_repetido_pendiente_fusion"})
+    vistos = {}
+    for c in clientes:
+        k = c["cuerpo"]["DisplayName"].casefold()
+        if k in vistos:  # no debería pasar tras el sufijo; si pasa, es bloqueo
+            c["problemas"] = sorted(set(c["problemas"]) | {"bloqueo_nombre_duplicado"})
+        vistos[k] = c["sage_id"]
+    base = json.dumps(clientes, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    huella = hashlib.sha256(base.encode("utf-8")).hexdigest()[:12]
+    for c in clientes:
+        c["cuerpo"]["Notes"] += f"\nMIG {huella} {c['sage_id']}"
+    return {"huella": huella, "clientes": clientes}
+
+
+def fuera_del_repo(ruta):
+    ruta = Path(ruta).expanduser().resolve()
+    if ruta == RAIZ or RAIZ in ruta.parents:
+        raise SystemExit(f"ERROR: {ruta} está dentro del repo; el plan lleva datos personales. Usa {CARPETA}.")
+    return ruta
+
+
+def modo_plan(args):
+    entrada = fuera_del_repo(args.entrada)
+    salida = fuera_del_repo(args.salida)
+    with open(entrada, newline="", encoding="utf-8") as fh:
+        filas = list(csv.DictReader(fh))
+    ids = [f.get("sage_id") for f in filas]
+    if not filas or None in ids or len(set(ids)) != len(ids):
+        print("ERROR: el CSV está vacío, no trae sage_id o lo repite.", file=sys.stderr)
+        return 2
+    plan = armar_plan(filas)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
+    salida.chmod(0o600)
+    conteo = {}
+    for c in plan["clientes"]:
+        for p in c["problemas"]:
+            conteo[p] = conteo.get(p, 0) + 1
+    limpios = sum(1 for c in plan["clientes"] if not c["problemas"])
+    print(f"Plan {plan['huella']} · {len(plan['clientes'])} clientes · {limpios} sin ninguna observación")
+    for p, n in sorted(conteo.items(), key=lambda x: -x[1]):
+        print(f"  {p:38} {n}")
+    bloqueos = sum(n for p, n in conteo.items() if p.startswith("bloqueo"))
+    print(f"Guardado en {salida} (600). Bloqueos: {bloqueos}.")
+    return 1 if bloqueos else 0
+
+
+# ---------------------------------------------------------------------------
+# Ensayo en el sandbox
+# ---------------------------------------------------------------------------
+def nombres_ocupados(cfg, realm, qs, cc):
+    """DisplayName de clientes, proveedores y empleados, activos e inactivos, en minúsculas."""
+    ocupados = {}
+    for ent in ("Customer", "Vendor", "Employee"):
+        inicio = 1
+        while True:
+            q = (f"select Id, DisplayName, Notes from {ent} where Active in (true, false) "
+                 f"startposition {inicio} maxresults 1000")
+            lote = qs.api_get(cfg, cc._url(realm, "query", query=q)).get("QueryResponse", {}).get(ent, [])
+            for r in lote:
+                ocupados[r["DisplayName"].casefold()] = (ent, r)
+            if len(lote) < 1000:
+                break
+            inicio += 1000
+    return ocupados
+
+
+def leer_cliente(cfg, realm, qs, cc, cid):
+    return qs.api_get(cfg, cc._url(realm, f"customer/{cid}"))["Customer"]
+
+
+def diferencias(esperado, real):
+    """Campos del cuerpo enviado que QBO no guardó igual."""
+    dif = []
+    for k, v in esperado.items():
+        r = real.get(k)
+        if isinstance(v, dict):
+            for kk, vv in v.items():
+                if (r or {}).get(kk) != vv:
+                    dif.append(f"{k}.{kk}")
+        elif r != v:
+            dif.append(k)
+    return dif
+
+
+def modo_muestra(args):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import qbo_sandbox as qs  # URL fija del sandbox
+    import crear_cuentas as cc
+
+    plan = json.loads(fuera_del_repo(args.plan).read_text(encoding="utf-8"))
+    huella, todos = plan["huella"], plan["clientes"]
+    paso = max(1, len(todos) // args.n)
+    muestra = todos[::paso][:args.n]  # repartida por todo el plan, determinista
+    try:
+        cfg = qs.leer_config()
+        realm = qs.cargar_tokens(cfg["token_file"])["realm_id"]
+        if realm != qs.SANDBOX_REALM_ID:
+            print("ERROR: los tokens no son de la empresa de pruebas. No se hace nada.", file=sys.stderr)
+            return 2
+        ocupados = nombres_ocupados(cfg, realm, qs, cc)
+    except qs.ErrorQBO as e:
+        print("ERROR: " + str(e), file=sys.stderr)
+        return getattr(e, "exit_code", 2)
+
+    CARPETA.mkdir(parents=True, exist_ok=True)
+    diario = CARPETA / f"diario-sandbox-{huella}.jsonl"
+    marca = f"MIG {huella} "
+    hechos, errores, malos, ya = [], 0, 0, 0
+    with open(diario, "a", encoding="utf-8") as dj:
+        for i, c in enumerate(muestra):
+            cuerpo, sid = c["cuerpo"], c["sage_id"]
+            if any(p.startswith("bloqueo") for p in c["problemas"]):
+                print(f"  {i + 1:3} bloqueo del plan: no se crea")
+                malos += 1
+                continue
+            previo = ocupados.get(cuerpo["DisplayName"].casefold())
+            if previo:
+                ent, r = previo
+                if ent == "Customer" and marca + sid in (r.get("Notes") or ""):
+                    ya += 1
+                    hechos.append((c, r["Id"]))
+                    continue
+                print(f"  {i + 1:3} bloqueo: el nombre ya lo usa un {ent} (Id {r['Id']}) sin la marca del plan")
+                malos += 1
+                continue
+            rid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"qsp-mig/{huella}/{sid}"))
+            url = cc._url(realm, "customer", requestid=rid)
+            dj.write(json.dumps({"sage_id": sid, "requestid": rid, "va": True}) + "\n")
+            dj.flush()
+            try:
+                creado = cc.api_post(cfg, url, cuerpo)["Customer"]
+            except qs.ErrorQBO as e:
+                errores += 1
+                print(f"  {i + 1:3} ERROR de la API: {str(e)[:300]}")
+                continue
+            dj.write(json.dumps({"sage_id": sid, "requestid": rid, "qbo_id": creado["Id"]}) + "\n")
+            dj.flush()
+            hechos.append((c, creado["Id"]))
+            if i == 0:  # P6: mismo requestid otra vez
+                otra = cc.api_post(cfg, url, cuerpo)["Customer"]
+                q = f"select Id from Customer where DisplayName = '{cuerpo['DisplayName'].replace(chr(39), chr(92) + chr(39))}'"
+                n = len(qs.api_get(cfg, cc._url(realm, "query", query=q)).get("QueryResponse", {}).get("Customer", []))
+                ok = otra["Id"] == creado["Id"] and n == 1
+                print(f"  P6 idempotencia con requestid: {'OK' if ok else 'FALLA'} "
+                      f"(Id {creado['Id']} y {otra['Id']}, {n} con ese nombre)")
+                malos += 0 if ok else 1
+
+    for c, cid in hechos:
+        dif = diferencias(c["cuerpo"], leer_cliente(cfg, realm, qs, cc, cid))
+        if dif:
+            malos += 1
+            print(f"  Id {cid}: QBO guardó distinto {', '.join(dif)}")
+    print(f"Sandbox · plan {huella} · muestra {len(muestra)} · creados {len(hechos) - ya} · ya estaban {ya} · "
+          f"con problema {malos} · errores de la API {errores}. Diario: {diario}")
+    return 0 if not malos and not errores else 1
+
+
+def main():
+    p = argparse.ArgumentParser(description="Plan de clientes para QBO y ensayo en el sandbox")
+    sub = p.add_subparsers(dest="modo", required=True)
+    a = sub.add_parser("plan")
+    a.add_argument("--entrada", required=True)
+    a.add_argument("--salida", default=str(CARPETA / "plan.json"))
+    b = sub.add_parser("muestra")
+    b.add_argument("--plan", default=str(CARPETA / "plan.json"))
+    b.add_argument("--n", type=int, default=30)
+    args = p.parse_args()
+    return modo_plan(args) if args.modo == "plan" else modo_muestra(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
