@@ -12,6 +12,8 @@ Uso (como usuario codex, desde la raíz del repo):
     python3 qbo/crear_cuentas.py plan       # solo lee el sandbox y dice qué haría
     python3 qbo/crear_cuentas.py aplicar    # crea y renombra en el sandbox
     python3 qbo/crear_cuentas.py plan --empresa real   # solo LEE la empresa real (qbo_produccion.py)
+    python3 qbo/crear_cuentas.py probar-sistema         # sandbox: ¿la API deja crear CxC, CxP, OBE y
+                                                        # Fondos no depositados? (en la real no existen)
 
 Reglas (consulta a Fable 5.2, Astra 6.2 y Gemini Carbon del 3 dic 2026):
   - Cualquier bloqueo (cuenta de sistema ausente o ambigua, choque de número o nombre) impide
@@ -93,7 +95,7 @@ def api_post(cfg, url, cuerpo):
 
 
 # Cuentas de sistema que en la empresa real se eligen por Id y no por subtipo (decisión del 14 dic 2026).
-FIJAS_REAL = {"39005": "315"}
+FIJAS_REAL = {"39005": "315", "50000": "346"}  # 346 = «Costo de ventas» en español; se exige además el subtipo
 
 
 def cuentas_actuales(cfg, realm, leer=None):
@@ -223,6 +225,37 @@ def verificar(cfg, realm, mapeo):
     return not malas
 
 
+PRUEBA_SISTEMA = [("Accounts Receivable", "AccountsReceivable"), ("Accounts Payable", "AccountsPayable"),
+                  ("Equity", "OpeningBalanceEquity"), ("Other Current Asset", "UndepositedFunds")]
+
+
+def probar_sistema():
+    """Solo sandbox: intenta crear una cuenta de cada subtipo de sistema que falta en la real y la
+    desactiva después. Dice cuáles acepta la API. Repetir reutiliza las que ya existan."""
+    cfg = qs.leer_config()
+    realm = qs.cargar_tokens(cfg["token_file"])["realm_id"]
+    if realm != qs.SANDBOX_REALM_ID:
+        raise qs.ErrorQBO("Los tokens no son de la empresa de pruebas Advanced. No se hace nada.", 2)
+    existentes = {c["Name"]: c for c in cuentas_actuales(cfg, realm)}
+    for tipo, subtipo in PRUEBA_SISTEMA:
+        nombre = f"PRUEBA-MIG {subtipo}"
+        c = existentes.get(nombre)
+        try:
+            if not c:
+                c = api_post(cfg, _url(realm, "account"),
+                             {"Name": nombre, "AccountType": tipo, "AccountSubType": subtipo})["Account"]
+            ok = c.get("AccountSubType") == subtipo
+            print(f"  {subtipo:22} {'ACEPTA' if ok else 'cambia el subtipo a ' + str(c.get('AccountSubType'))} (Id {c['Id']})")
+            if c.get("Active", True):
+                cuerpo = {k: v for k, v in c.items() if k not in ("MetaData", "CurrentBalance",
+                          "CurrentBalanceWithSubAccounts", "FullyQualifiedName", "domain")}
+                cuerpo["Active"] = False
+                api_post(cfg, _url(realm, "account"), cuerpo)
+        except qs.ErrorQBO as e:
+            print(f"  {subtipo:22} RECHAZA: {str(e)[:250]}")
+    return 0
+
+
 def plan_real():
     """Solo lectura de la empresa real: qué haría el cargador allí (paso B1 del plan v2)."""
     import qbo_produccion as qp  # solo GET: ese módulo no tiene funciones de escritura
@@ -249,7 +282,7 @@ def plan_real():
 
 def main():
     p = argparse.ArgumentParser(description="Carga el plan de cuentas del mapeo en el sandbox de QBO")
-    p.add_argument("modo", choices=["plan", "aplicar"])
+    p.add_argument("modo", choices=["plan", "aplicar", "probar-sistema"])
     p.add_argument("--empresa", choices=["sandbox", "real"], default="sandbox")
     args = p.parse_args()
     if args.empresa == "real":
@@ -257,6 +290,12 @@ def main():
             print("ERROR: en la empresa real solo existe 'plan' (lectura).", file=sys.stderr)
             return 2
         return plan_real()
+    if args.modo == "probar-sistema":
+        try:
+            return probar_sistema()
+        except qs.ErrorQBO as e:
+            print("ERROR: " + str(e), file=sys.stderr)
+            return getattr(e, "exit_code", 2)
     try:
         mapeo = leer_mapeo()
         cfg = qs.leer_config()
