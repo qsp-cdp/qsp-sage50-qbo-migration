@@ -174,8 +174,7 @@ def fuera_del_repo(ruta):
 def escribir_privado(ruta, texto, modo="w"):
     """Crea o abre el archivo con permisos 600 desde el inicio, en una carpeta 700 fuera del repo."""
     ruta = fuera_del_repo(ruta)
-    if not ruta.parent.exists():  # una carpeta que ya existe se deja como está
-        ruta.parent.mkdir(parents=True, mode=0o700)
+    ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)  # una carpeta que ya existe se deja como está
     flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if modo == "a" else os.O_TRUNC)
     fd = os.open(ruta, flags, 0o600)
     os.fchmod(fd, 0o600)
@@ -271,9 +270,14 @@ def modo_muestra(args):
         print("ERROR: " + str(e), file=sys.stderr)
         return getattr(e, "exit_code", 2)
 
-    diario = escribir_privado(CARPETA / f"diario-sandbox-{huella}.jsonl", "", "a")
+    diario = escribir_privado(CARPETA / f"diario-sandbox-{realm}-{huella}.jsonl", "", "a")  # uno por empresa
     hechos, errores, malos, ya, p6 = [], 0, 0, 0, None
-    p6_antes = any(json.loads(l).get("p6") is True for l in diario.read_text(encoding="utf-8").splitlines() if l)
+    p6_antes = False
+    for linea in diario.read_text(encoding="utf-8").splitlines():
+        try:
+            p6_antes = p6_antes or json.loads(linea).get("p6") is True
+        except ValueError:  # última línea cortada por una interrupción: se ignora
+            pass
     with open(diario, "a", encoding="utf-8") as dj:
         for i, c in enumerate(muestra):
             cuerpo, sid = c["cuerpo"], c["sage_id"]
