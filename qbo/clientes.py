@@ -199,7 +199,7 @@ def nombres_ocupados(cfg, realm, qs, cc):
     for ent in ("Customer", "Vendor", "Employee"):
         inicio = 1
         while True:
-            q = (f"select Id, DisplayName, Notes from {ent} where Active in (true, false) "
+            q = (f"select * from {ent} where Active in (true, false) "
                  f"startposition {inicio} maxresults 1000")
             lote = qs.api_get(cfg, cc._url(realm, "query", query=q)).get("QueryResponse", {}).get(ent, [])
             for r in lote:
