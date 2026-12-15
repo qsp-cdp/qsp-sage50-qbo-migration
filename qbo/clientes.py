@@ -93,6 +93,8 @@ def cliente(fila):
     tipo = (limpio(fila.get("tipo")) or "").upper() or None
     cp = limpio(fila.get("codigo_postal"))
     ubic = cp if cp and UBICACION.match(cp) else None
+    if str(fila.get("por_factura_posterior", "")).lower() in ("t", "true", "1"):
+        prob.append("revisar_factura_posterior_al_corte")
     if not en_copia:
         prob.append("sin_copia_completa")  # creado después de la última copia de Sage: sin fiscales ni dirección
     if not ruc:
@@ -172,8 +174,8 @@ def fuera_del_repo(ruta):
 def escribir_privado(ruta, texto, modo="w"):
     """Crea o abre el archivo con permisos 600 desde el inicio, en una carpeta 700 fuera del repo."""
     ruta = fuera_del_repo(ruta)
-    ruta.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    ruta.parent.chmod(0o700)
+    if not ruta.parent.exists():  # una carpeta que ya existe se deja como está
+        ruta.parent.mkdir(parents=True, mode=0o700)
     flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if modo == "a" else os.O_TRUNC)
     fd = os.open(ruta, flags, 0o600)
     os.fchmod(fd, 0o600)
@@ -191,6 +193,8 @@ def modo_plan(args):
     if not filas or None in ids or len(set(ids)) != len(ids):
         print("ERROR: el CSV está vacío, no trae sage_id o lo repite.", file=sys.stderr)
         return 2
+    copia = {f.get("copia_completa_de") for f in filas} - {None, ""}
+    print(f"Copia completa de Sage usada: {', '.join(sorted(copia)) or 'no indicada'}. Para el arranque debe ser la del corte.")
     plan = armar_plan(filas)
     escribir_privado(salida, json.dumps(plan, ensure_ascii=False, indent=1))
     conteo = {}
@@ -259,7 +263,7 @@ def modo_muestra(args):
     try:
         cfg = qs.leer_config()
         realm = qs.cargar_tokens(cfg["token_file"])["realm_id"]
-        if realm != qs.SANDBOX_REALM_ID:
+        if realm != cfg["realm_esperado"]:
             print("ERROR: los tokens no son de la empresa de pruebas. No se hace nada.", file=sys.stderr)
             return 2
         ocupados = nombres_ocupados(cfg, realm, qs, cc)
@@ -269,6 +273,7 @@ def modo_muestra(args):
 
     diario = escribir_privado(CARPETA / f"diario-sandbox-{huella}.jsonl", "", "a")
     hechos, errores, malos, ya, p6 = [], 0, 0, 0, None
+    p6_antes = any(json.loads(l).get("p6") is True for l in diario.read_text(encoding="utf-8").splitlines() if l)
     with open(diario, "a", encoding="utf-8") as dj:
         for i, c in enumerate(muestra):
             cuerpo, sid = c["cuerpo"], c["sage_id"]
@@ -314,10 +319,12 @@ def modo_muestra(args):
                     p6 = False
                     print(f"  P6 idempotencia con requestid: FALLA, error de la API: {str(e)[:300]}")
                 malos += 0 if p6 else 1
+                dj.write(json.dumps({"p6": p6, "sage_id": sid}) + "\n")
+                dj.flush()
 
-    if p6 is None and len(hechos) > ya:
+    if p6 is None and hechos and not p6_antes:
         malos += 1
-        print("  P6 no corrió aunque se crearon clientes")
+        print("  P6 sin verificar: no hay en el diario una repetición con requestid que haya salido bien")
     for c, cid in hechos:
         dif = diferencias(c["cuerpo"], leer_cliente(cfg, realm, qs, cc, cid))
         if dif:

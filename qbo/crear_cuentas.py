@@ -234,13 +234,16 @@ def probar_sistema():
     desactiva después. Dice cuáles acepta la API. Repetir reutiliza las que ya existan."""
     cfg = qs.leer_config()
     realm = qs.cargar_tokens(cfg["token_file"])["realm_id"]
-    if realm != qs.SANDBOX_REALM_ID:
+    if realm != cfg["realm_esperado"]:
         raise qs.ErrorQBO("Los tokens no son de la empresa de pruebas Advanced. No se hace nada.", 2)
     existentes = {c["Name"]: c for c in cuentas_actuales(cfg, realm)}
     fallos = 0
     for tipo, subtipo in PRUEBA_SISTEMA:
         nombre = f"PRUEBA-MIG {subtipo}"
-        c = existentes.get(nombre) or existentes.get(nombre + " (deleted)")
+        c = existentes.get(nombre)
+        borrada = existentes.get(nombre + " (deleted)")  # QBO renombra así las inactivas
+        if not c and borrada and not borrada.get("Active", True):
+            c = borrada
         if c and c.get("AccountSubType") != subtipo:
             print(f"  {subtipo:22} ya existe «{c['Name']}» con otro subtipo (Id {c['Id']}): no se toca")
             fallos += 1
@@ -309,7 +312,7 @@ def main():
         mapeo = leer_mapeo()
         cfg = qs.leer_config()
         realm = qs.cargar_tokens(cfg["token_file"])["realm_id"]
-        if realm != qs.SANDBOX_REALM_ID:
+        if realm != cfg["realm_esperado"]:
             raise qs.ErrorQBO("Los tokens no son de la empresa de pruebas Advanced. No se hace nada.", 2)
         existentes = cuentas_actuales(cfg, realm)
         pasos = planear(mapeo, existentes)

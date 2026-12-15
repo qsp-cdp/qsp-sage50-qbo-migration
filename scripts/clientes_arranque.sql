@@ -12,9 +12,15 @@
 -- viejo y una institución nueva sin factura queda fuera. Correrla antes del 1 ene 2027: si el feed ya trae
 -- una factura de 2027, la última factura no dice si hubo otra en 2026.
 --
+-- copia_completa_de: fecha de carga de la última copia de raw_customers; qbo/clientes.py plan la imprime.
+-- por_factura_posterior marca a quien ya facturó en 2027 (se corrió tarde): hay que revisarlo a mano.
+--
 -- Uso típico: psql "$URL" -v ON_ERROR_STOP=1 --csv -f scripts/clientes_arranque.sql > ~/.qsp-qbo/clientes/arranque.csv
 
-with dir as (
+with copia as (
+    select max(loaded_at)::date::text as copia_completa_de from sage_qbo.extract_batches where tabla = 'Customers'
+),
+dir as (
     -- Dirección de facturación (tipo 0). Si hubiera más de una, la de número de registro menor.
     select distinct on (customerrecordnumber)
            customerrecordnumber, addressline1, addressline2, city, state, zip, country
@@ -40,17 +46,18 @@ base as (
            d.country                                            as pais,
            r.terms_duedays                                      as plazo_dias,
            f.pricelevel                                         as nivel_precio,
-           coalesce(nullif(r.balance, '')::numeric, 0)          as saldo_julio,
+           coalesce(nullif(r.balance, '')::numeric, 0)          as saldo_copia,
            f.lastinvoicedate                                    as ultima_factura,
            (r.customerid is not null)                           as en_copia_completa,
            (f.lastinvoicedate between '2026-01-01' and '2026-12-31') as por_factura_2026,
            (coalesce(nullif(r.balance, '')::numeric, 0) <> 0)   as por_saldo,
-           (upper(trim(coalesce(r.customfield3, ''))) = 'G')    as por_institucional
+           (upper(trim(coalesce(r.customfield3, ''))) = 'G')    as por_institucional,
+           (f.lastinvoicedate > '2026-12-31')                   as por_factura_posterior
       from sage_qbo.feed_customers f
       left join sage_qbo.raw_customers r using (customerid)
       left join dir d on d.customerrecordnumber = f.customerrecordnumber
 )
-select *
-  from base
- where por_factura_2026 or por_saldo or por_institucional
+select base.*, copia.copia_completa_de
+  from base cross join copia
+ where por_factura_2026 or por_saldo or por_institucional or por_factura_posterior
  order by sage_id;
