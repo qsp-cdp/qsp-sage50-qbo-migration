@@ -64,6 +64,14 @@ cuenta como cumplido.
 - **Pedidos web** del 24 dic al 3 ene: se toman, **no se despachan** hasta tener factura (4 ene);
   aviso en la tienda. Lo cobrado y no facturado al 31 va a un pasivo «Anticipos de pedidos web»,
   que se aplica en QBO el 4 ene. El contador confirma el trato fiscal antes del 22.
+- **Cotizaciones en QBO del 24 al 31 (propuesta de Isaac, 16 dic)**: se pueden hacer cotizaciones
+  (Estimate) en la real; el 4 ene se convierten en factura con fecha 4 ene y se despacha en enero.
+  Una cotización no es documento fiscal ni mueve inventario ni saldos, y la app de eFactura sigue
+  desconectada hasta el 3 ene (según eFactura, la app lee facturas, notas, clientes y productos).
+  Condiciones: clientes y artículos cargados en la real **a más tardar el 23** (C1b) con sus precios
+  (los de nivel 2 en pantalla si P3 no se hace); capacitación básica de cotizar antes del 24; **en QBO
+  solo cotizaciones**, ninguna factura, recibo ni cobro antes de los saldos, con revisión diaria por
+  API de que hay 0 transacciones; no se entrega mercancía hasta la factura del 4 ene.
 - **Mercancía que llegue**: en cuarentena física («2027, no contar») con lista; si se paga antes de
   recibirla, va a mercancía en tránsito o anticipo a proveedor, nunca a la 12000. El contador decide
   el período.
@@ -165,7 +173,7 @@ Código: dos PR de escritura, cada uno con Astra y luego Gemini.
 |---|---|---|---|
 | C0 | Revisar apps conectadas (captura de «Mis apps» sin eFactura), banca en línea de 295, 299 y 302, reglas bancarias; registro de auditoría de QBO de lo que escribió la app en la 52854 (línea base); configuración B0 | «envíalo» | capturas y lectura |
 | C1a | Cuentas y proveedores en la real | «envíalo» | `verificar --huella` |
-| C1b | Clientes y artículos, piloto de 5 y luego el resto. Puede correr del 23 al 29 con Sage congelado | «envíalo» | conteos; muestra |
+| C1b | Clientes y artículos, piloto de 5 y luego el resto, **a más tardar el 23** para poder cotizar en QBO desde el 24 (si no se cotiza en QBO, puede correr del 23 al 29) | «envíalo» | conteos; muestra |
 | C2 | **Ventana de eFactura en modo prueba** (vie 18, unos 60 min, app conectada y luego desconectada): experimento 7.2 y casos 7.3. Si eFactura admite una empresa QBO de prueba aparte, se usa esa | «envíalo» | capturas del portal y relectura por API |
 | C3 | **Control 4 (28 dic)**: con eFactura «En vivo», una factura de 1.00 con CUFE verificable en la DGI y su nota de crédito, con visto bueno del contador | «envíalo» | CUFE en la DGI |
 | C4 | Capacitación con el sandbox (del 28 al 30) | Isaac | cada usuario factura, cobra y hace nota de crédito |
