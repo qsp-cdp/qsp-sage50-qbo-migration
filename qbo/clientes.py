@@ -13,6 +13,7 @@ Paso B2 del plan de acción v2 (docs/plan-de-accion.md). Dos modos:
         electrónica (notas, campo «Other», código postal) se decide después y se aplica desde el
         mismo plan, sin rehacer la carga.
 
+    python3 qbo/clientes.py todos --plan PLAN.json     (ensayo general: el plan entero, igual que muestra)
     python3 qbo/clientes.py muestra --plan PLAN.json --n 30
         Solo sandbox. Crea N clientes repartidos por todo el plan, los relee y compara campo por
         campo. Prueba además la idempotencia (P6): reenvía el primero con el mismo requestid y exige
@@ -254,16 +255,22 @@ def modo_muestra(args):
 
     plan = json.loads(fuera_del_repo(args.plan).read_text(encoding="utf-8"))
     huella, todos = plan["huella"], plan["clientes"]
-    if not 1 <= args.n <= 100:
-        print("ERROR: --n va de 1 a 100 (es una muestra).", file=sys.stderr)
-        return 2
-    paso = max(1, len(todos) // args.n)
-    muestra = todos[::paso][:args.n]  # repartida por todo el plan, determinista
+    if args.modo == "todos":
+        muestra = todos  # ensayo general: el plan entero, solo en un sandbox
+    else:
+        if not 1 <= args.n <= 100:
+            print("ERROR: --n va de 1 a 100 (es una muestra).", file=sys.stderr)
+            return 2
+        paso = max(1, len(todos) // args.n)
+        muestra = todos[::paso][:args.n]  # repartida por todo el plan, determinista
     try:
         cfg = qs.leer_config()
         realm = qs.cargar_tokens(cfg["token_file"])["realm_id"]
         if realm != cfg["realm_esperado"]:
             print("ERROR: los tokens no son de la empresa de pruebas. No se hace nada.", file=sys.stderr)
+            return 2
+        if args.modo == "todos" and realm == qs.SANDBOX_REALM_ID:
+            print("ERROR: 'todos' no va en b028 (lo usan otras pruebas). Usa qbo/vacio.sh.", file=sys.stderr)
             return 2
         ocupados = nombres_ocupados(cfg, realm, qs, cc)
     except qs.ErrorQBO as e:
@@ -280,6 +287,8 @@ def modo_muestra(args):
             pass
     with open(diario, "a", encoding="utf-8") as dj:
         for i, c in enumerate(muestra):
+            if i and i % 200 == 0:
+                print(f"  ... {i} de {len(muestra)}", flush=True)
             cuerpo, sid = c["cuerpo"], c["sage_id"]
             if any(p.startswith("bloqueo") for p in c["problemas"]):
                 print(f"  {i + 1:3} bloqueo del plan: no se crea")
@@ -329,8 +338,9 @@ def modo_muestra(args):
     if p6 is None and hechos and not p6_antes:
         malos += 1
         print("  P6 sin verificar: no hay en el diario una repetición con requestid que haya salido bien")
+    actuales = {r["Id"]: r for ent, r in nombres_ocupados(cfg, realm, qs, cc).values() if ent == "Customer"}
     for c, cid in hechos:
-        dif = diferencias(c["cuerpo"], leer_cliente(cfg, realm, qs, cc, cid))
+        dif = diferencias(c["cuerpo"], actuales.get(cid) or leer_cliente(cfg, realm, qs, cc, cid))
         if dif:
             malos += 1
             print(f"  Id {cid}: QBO guardó distinto {', '.join(dif)}")
@@ -348,6 +358,8 @@ def main():
     b = sub.add_parser("muestra")
     b.add_argument("--plan", default=str(CARPETA / "plan.json"))
     b.add_argument("--n", type=int, default=30)
+    t = sub.add_parser("todos", help="el plan entero; solo sandbox (ensayo general)")
+    t.add_argument("--plan", default=str(CARPETA / "plan.json"))
     args = p.parse_args()
     return modo_plan(args) if args.modo == "plan" else modo_muestra(args)
 

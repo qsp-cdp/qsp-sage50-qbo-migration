@@ -12,8 +12,8 @@ cd "$RAIZ"
 case "$1 $2" in
   "qbo/qbo_sandbox.py estado"|"qbo/qbo_sandbox.py empresa"|"qbo/qbo_sandbox.py conectar") ;;
   "qbo/crear_cuentas.py plan"|"qbo/crear_cuentas.py aplicar"|"qbo/crear_cuentas.py probar-sistema") ;;
-  "qbo/clientes.py muestra") ;;
-  *) echo "vacio.sh: solo qbo_sandbox.py estado|empresa|conectar, crear_cuentas.py plan|aplicar|probar-sistema o clientes.py muestra" >&2; exit 2 ;;
+  "qbo/clientes.py muestra"|"qbo/clientes.py todos") ;;
+  *) echo "vacio.sh: solo qbo_sandbox.py estado|empresa|conectar, crear_cuentas.py plan|aplicar|probar-sistema o clientes.py muestra|todos" >&2; exit 2 ;;
 esac
 for a in "$@"; do
   case "$a" in *real*|*produccion*) echo "vacio.sh: argumento no permitido: $a" >&2; exit 2 ;; esac
