@@ -143,4 +143,4 @@ Contexto: plan v3 (`docs/plan-de-accion.md`) y consulta `docs/consultas/2026-12-
 Resultado: Fable, Astra y Gemini dicen «adelante con cambios» para eFactura PTY como PAC desde QBO y
 para el cierre del 23 dic; probabilidad del 4 ene 40, 60 y 65 %. Cambios incorporados al plan v3.
 Hecho: Isaac desconectó la app de eFactura de la empresa real el 16 dic.
-Pendiente de Isaac: aprobar el plan v3 y los seis criterios del 22.
+Isaac aprobó el plan v3 y los seis criterios del 22 en una tarjeta de decisión («Sí, apruebo la versión 3», 16 dic, 11:10 hora de Panamá).

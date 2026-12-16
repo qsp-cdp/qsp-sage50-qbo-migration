@@ -1,6 +1,6 @@
 # Plan de acción: de Sage 50 a QuickBooks Online Advanced
 
-**Versión 3 — 2026-12-16**, con el dictamen de Fable 5.2, GPT-6.3 Astra y Gemini 4 Carbon sobre
+**Versión 3 — 2026-12-16, aprobada por Isaac el mismo día**, con el dictamen de Fable 5.2, GPT-6.3 Astra y Gemini 4 Carbon sobre
 eFactura PTY y el cierre del 23 dic ([consulta](consultas/2026-12-16-efactura-y-cierre-23.md)).
 Sustituye a la versión 2 del 14 dic ([consulta](consultas/2026-12-14-plan-de-accion.md)), cuyo
 diseño sigue en pie salvo donde aquí se cambia. Lo que es propuesta y no decisión de Isaac va
