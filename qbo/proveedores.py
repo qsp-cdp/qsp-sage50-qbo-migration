@@ -30,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clientes import (MAX, correos, diferencias, escribir_privado, fuera_del_repo, limpio,  # noqa: E402
-                      nombres_ocupados, ruc_util)
+                      nombres_ocupados, revisar_manifiesto, ruc_util)
 
 CARPETA = Path.home() / ".qsp-qbo" / "proveedores"
 ALTERNO = " (Proveedor)"
@@ -130,6 +130,10 @@ def modo_plan(args):
     if copia != {args.copia_esperada}:
         print(f"ERROR: el CSV trae la copia {', '.join(sorted(copia)) or 'ninguna'} y se esperaba "
               f"{args.copia_esperada}. No se arma el plan.", file=sys.stderr)
+        return 2
+    error = revisar_manifiesto(entrada, args.copia_esperada)
+    if error:
+        print(f"ERROR: {error}. No se arma el plan.", file=sys.stderr)
         return 2
     plan = armar_plan(filas)
     plan["entrada"] = {"sha256": hashlib.sha256(entrada.read_bytes()).hexdigest(), "filas": len(filas),

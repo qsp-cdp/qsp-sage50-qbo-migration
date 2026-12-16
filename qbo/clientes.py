@@ -184,6 +184,22 @@ def escribir_privado(ruta, texto, modo="w"):
     return ruta
 
 
+def revisar_manifiesto(entrada, copia_esperada):
+    """Si qbo/extraer.py dejó un manifiesto junto al CSV, el CSV debe ser exactamente ese y de la copia esperada.
+    Devuelve un texto de error o None. Sin manifiesto (datos sintéticos) solo se avisa."""
+    man = entrada.with_name(entrada.name.rsplit(".", 1)[0] + ".manifiesto.json")
+    if not man.exists():
+        print("Aviso: el CSV no tiene manifiesto de qbo/extraer.py (válido solo para datos sintéticos).")
+        return None
+    m = json.loads(man.read_text(encoding="utf-8"))
+    if m.get("csv_sha256") != hashlib.sha256(entrada.read_bytes()).hexdigest():
+        return "el CSV no coincide con su manifiesto (se editó o es de otra extracción)"
+    if m.get("copia_completa_de") != [copia_esperada]:
+        return f"el manifiesto dice copia {m.get('copia_completa_de')} y se esperaba {copia_esperada}"
+    print(f"Manifiesto OK: {m.get('filas')} filas, extraído {m.get('extraido_utc')}.")
+    return None
+
+
 def modo_plan(args):
     entrada = fuera_del_repo(args.entrada)
     salida = fuera_del_repo(args.salida)
@@ -198,6 +214,10 @@ def modo_plan(args):
         # Candado pedido por los tres consultores (16 dic): con una extracción vieja o mezclada no se arma plan.
         print(f"ERROR: el CSV trae la copia {', '.join(sorted(copia)) or 'ninguna'} y se esperaba "
               f"{args.copia_esperada}. No se arma el plan.", file=sys.stderr)
+        return 2
+    error = revisar_manifiesto(entrada, args.copia_esperada)
+    if error:
+        print(f"ERROR: {error}. No se arma el plan.", file=sys.stderr)
         return 2
     sin_copia = sum(1 for f in filas if str(f.get("en_copia_completa", "")).lower() not in ("t", "true", "1"))
     if sin_copia > args.max_sin_copia:
