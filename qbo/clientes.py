@@ -5,7 +5,7 @@ clientes.py · Plan de clientes para QBO y ensayo de carga en la empresa de PRUE
 
 Paso B2 del plan de acción v2 (docs/plan-de-accion.md). Dos modos:
 
-    python3 qbo/clientes.py plan --entrada ARRANQUE.csv --salida PLAN.json
+    python3 qbo/clientes.py plan --entrada ARRANQUE.csv --salida PLAN.json --copia-esperada AAAA-MM-DD
         Fuera de línea, sin red. Lee la lista corta (salida de scripts/clientes_arranque.sql) y arma
         un cliente de QBO por fila: nombre único, correo y teléfono, dirección y una línea fiscal fija
         en las notas (RUC, DV, tipo y ubicación DGI). Imprime solo conteos, nunca datos de clientes.
@@ -194,8 +194,20 @@ def modo_plan(args):
         print("ERROR: el CSV está vacío, no trae sage_id o lo repite.", file=sys.stderr)
         return 2
     copia = {f.get("copia_completa_de") for f in filas} - {None, ""}
-    print(f"Copia completa de Sage usada: {', '.join(sorted(copia)) or 'no indicada'}. Para el arranque debe ser la del corte.")
+    if copia != {args.copia_esperada}:
+        # Candado pedido por los tres consultores (16 dic): con una extracción vieja o mezclada no se arma plan.
+        print(f"ERROR: el CSV trae la copia {', '.join(sorted(copia)) or 'ninguna'} y se esperaba "
+              f"{args.copia_esperada}. No se arma el plan.", file=sys.stderr)
+        return 2
+    sin_copia = sum(1 for f in filas if str(f.get("en_copia_completa", "")).lower() not in ("t", "true", "1"))
+    if sin_copia > args.max_sin_copia:
+        print(f"ERROR: {sin_copia} clientes sin copia completa (máximo permitido {args.max_sin_copia}). "
+              "La extracción está incompleta o es vieja; no se arma el plan.", file=sys.stderr)
+        return 2
+    print(f"Copia completa de Sage: {args.copia_esperada} · sin copia completa: {sin_copia} (máximo {args.max_sin_copia}).")
     plan = armar_plan(filas)
+    plan["entrada"] = {"sha256": hashlib.sha256(entrada.read_bytes()).hexdigest(), "filas": len(filas),
+                       "copia_completa_de": args.copia_esperada}
     escribir_privado(salida, json.dumps(plan, ensure_ascii=False, indent=1))
     conteo = {}
     for c in plan["clientes"]:
@@ -355,6 +367,9 @@ def main():
     a = sub.add_parser("plan")
     a.add_argument("--entrada", required=True)
     a.add_argument("--salida", default=str(CARPETA / "plan.json"))
+    a.add_argument("--copia-esperada", required=True, help="fecha AAAA-MM-DD de la copia completa de Sage que debe traer el CSV")
+    a.add_argument("--max-sin-copia", type=int, default=0,
+                   help="clientes sin copia completa tolerados (0 en la carga oficial; más solo para ensayar con datos viejos)")
     b = sub.add_parser("muestra")
     b.add_argument("--plan", default=str(CARPETA / "plan.json"))
     b.add_argument("--n", type=int, default=30)

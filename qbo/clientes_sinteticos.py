@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """clientes_sinteticos.py · 30 clientes inventados (casos difíciles) para ensayar qbo/clientes.py en el
-sandbox sin datos personales. Escribe ~/.qsp-qbo/clientes/sinteticos.csv (600). Todo lleva PRUEBA-MIG."""
+sandbox sin datos personales (copia ficticia 2000-01-01: usar --copia-esperada 2000-01-01). Escribe ~/.qsp-qbo/clientes/sinteticos.csv (600). Todo lleva PRUEBA-MIG."""
 import csv, os, pathlib
 d = pathlib.Path.home() / ".qsp-qbo" / "clientes"; d.mkdir(parents=True, exist_ok=True); os.chmod(d, 0o700)
-cols = "sage_id,nombre,inactivo,correo,telefono,telefono2,ruc,dv,tipo,linea1,linea2,ciudad,provincia,codigo_postal,pais,plazo_dias,nivel_precio,saldo_julio,ultima_factura,en_copia_completa,por_factura_2026,por_saldo,por_institucional".split(",")
+cols = "sage_id,nombre,inactivo,correo,telefono,telefono2,ruc,dv,tipo,linea1,linea2,ciudad,provincia,codigo_postal,pais,plazo_dias,nivel_precio,saldo_julio,ultima_factura,en_copia_completa,por_factura_2026,por_saldo,por_institucional,copia_completa_de".split(",")
 casos = [
  ("Ferretería Ñandú, S.A.", "compras@nandu-prueba.pa", "6000-0001", "", "155600001-2-2020", "45", "J", "Vía España, Edificio Ñ", "Local 3", "Panamá", "", "8-8-7"),
  ("José O'Brien", "jose.prueba@example.com", "", "", "8-123-456", "", "F", "Calle 50", "", "Panamá", "", ""),
@@ -23,6 +23,6 @@ with open(d / "sinteticos.csv", "w", newline="", encoding="utf-8") as fh:
         n, c, t, t2, ruc, dv, tipo, l1, l2, ci, pr, cp = casos[i % len(casos)]
         if i >= len(casos):
             n = f"{n} {i}" if not n.lower().startswith("duplicado") else n
-        w.writerow([f"PRUEBA-MIG-{i:03d}", f"PRUEBA-MIG {n}", "0", c, t, t2, ruc, dv, tipo, l1, l2, ci, pr, cp, "Panamá", "30", "1", "0", "2026-12-01", "true", "true", "false", "false"])
+        w.writerow([f"PRUEBA-MIG-{i:03d}", f"PRUEBA-MIG {n}", "0", c, t, t2, ruc, dv, tipo, l1, l2, ci, pr, cp, "Panamá", "30", "1", "0", "2026-12-01", "true", "true", "false", "false", "2000-01-01"])
 os.chmod(d / "sinteticos.csv", 0o600)
 print("ok", d / "sinteticos.csv")
