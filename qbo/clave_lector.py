@@ -45,7 +45,7 @@ def escribir(ruta, texto):
 
 def main():
     p = argparse.ArgumentParser(description="Clave del rol de solo lectura para qbo-mig")
-    p.add_argument("--host", default="aws-0-us-east-1.pooler.supabase.com",
+    p.add_argument("--host", default="aws-1-us-east-1.pooler.supabase.com",
                    help="host del pooler de Supabase (modo sesión, puerto 5432); está en Supabase > Connect")
     args = p.parse_args()
     if getpass.getuser() in ("codex", "root", "claude") or os.geteuid() == 0:
