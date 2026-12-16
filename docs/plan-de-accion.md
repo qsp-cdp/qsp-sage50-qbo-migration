@@ -139,6 +139,13 @@ cuenta como cumplido.
 
 Antes de B5, sandbox con balance en 0,00.
 
+**Ensayo completo esta semana (propuesta de Isaac, 16 dic)**: migración de ensayo de punta a punta
+(B0 a B5: configuración, cuentas, clientes, proveedores, artículos y saldos con la extracción A5) en
+el sandbox vacío 897a, medir tiempos y diferencias, borrar (resetear o crear otro sandbox) y repetir
+las veces que haga falta antes del 22. Se hace en el sandbox porque en la real QuickBooks no deja
+borrar clientes, cuentas ni artículos, solo desactivarlos. En la real: maestros el 23 y saldos una
+sola vez del 1 al 3 ene. Lo ejecuta el hilo «Ensayar carga de cuentas y clientes».
+
 | # | Prueba de concepto (sandbox, 16-17 dic) | Si falla |
 |---|---|---|
 | P1 | Factura de saldo inicial con artículo de servicio contra OBE, por API | cuenta puente que el contador neutraliza |
