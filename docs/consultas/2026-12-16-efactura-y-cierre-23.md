@@ -55,8 +55,8 @@ secretos ni datos personales.
 
 ## Respuestas
 
-Las tres respondieron por separado el 16 dic. Textos completos fuera del repo: Fable y Astra en
-`/mnt/project-files/migracion-qbo/consulta-plan-v3/respuestas-fable-astra.md`; Gemini en el VPS,
+Las tres respondieron por separado el 16 dic. Resumen de las tres fuera del repo en
+`/mnt/project-files/migracion-qbo/consulta-plan-v3/respuestas-tres.md`; Gemini en el VPS,
 `/home/claude/navegador/salidas/gemini-plan-v3-2026-12-16.md` (hilo T3 be09b29a, leyó FETCH_HEAD
 7b2643f; también leyó con su lector archivos de main de la copia de trabajo).
 
