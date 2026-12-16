@@ -47,7 +47,7 @@ cuenta como cumplido.
 
 | # | Criterio (ajustado con los tres consultores) | Evidencia el 22 |
 |---|---|---|
-| 1 | **PAC listo**: respuestas escritas de eFactura (sección 7); afiliación presentada con constancia; **código QR compartido** confirmado por escrito por eFactura y por HKA; experimento anti-emisión aprobado (sección 7.2); casos fiscales de la sección 7.3 en modo prueba, incluida nota de crédito y prueba de nota sobre una factura de Sage | documentos y capturas |
+| 1 | **PAC listo**: respuestas escritas de eFactura (sección 7.0, casi todas recibidas el 16 dic); afiliación presentada con constancia; decisión sobre el código QR (compartido o nuevo **solo después de la última factura de Sage**); comprobación anti-emisión aprobada (sección 7.2); casos fiscales de la sección 7.3 en modo prueba, incluidas líneas exentas, descuento y nota de crédito genérica aceptada por el contador | documentos y capturas |
 | 2 | **PR-M** apto de Astra y de Gemini; **PR-S** apto de Astra y sin bloqueantes abiertos; el apto de Gemini de PR-S a más tardar el 28 **(propuesta)** | informes en los PR |
 | 3 | **Ensayo de saldos** en sandbox en 0,00 con la extracción fresca A5, volumen completo, reanudación probada, cuadre por cuenta y auxiliares, OBE y 422 en 0,00, y la forma final de la CxC según el experimento | salida de `verificar` |
 | 4 | **Maestros**: planes de las cuatro entidades contra la real sin bloqueos (cuentas, proveedores, clientes, artículos), incluidos choques con inactivos. Cargarlos antes del 23 ya no es condición | planes y huellas |
@@ -211,8 +211,11 @@ Código: dos PR de escritura, cada uno con Astra y luego Gemini.
   ninguna anterior lo tiene, conteos y totales de QBO = portal de eFactura; registro de auditoría de
   QBO: la app solo toca facturas y notas del día.
 - Relectura de todos los saldos iniciales a las 24 h de reconectar y tras los primeros cobros.
-- **Contingencia del 4 ene** si eFactura o la DGI no responden: procedimiento de contingencia del
-  PAC por escrito (sección 7.1); no se factura fuera de él.
+- **Contingencia del 4 ene**: no hay emisión en lote (la app emite cada documento al guardarlo), así
+  que «facturar en QBO y emitir dos o tres días después» no es posible con la app conectada. Si la
+  app o la DGI fallan: no se entrega mercancía sin factura; se usa el portal web de eFactura solo si
+  eFactura y el contador definen antes del 28 cómo evitar la doble emisión al volver a la app. Soporte
+  de eFactura: WhatsApp, horario de oficina.
 - **Vuelta atrás** hasta el 8 ene: las facturas del 4 al 7 ya emitidas por eFactura no se regraban
   en Sage como facturas nuevas (HKA las emitiría otra vez); el contador define cómo entran
   (asiento o registro sin emisión) antes del 28 dic.
@@ -227,7 +230,25 @@ va «Otro» y su largo.
 
 ## 7. eFactura PTY
 
-### 7.1 Lo que debe quedar por escrito (pedir hoy, respuesta el vie 18)
+### 7.0 Respuestas de eFactura (Eduardo Méndez, 16 dic)
+
+| Tema | Respuesta | Efecto en el plan |
+|---|---|---|
+| Disparo | emite cada factura o nota de crédito al guardarla en QBO; no lee cotizaciones | cotizaciones del 24 al 31 sin riesgo |
+| Documentos viejos | no emite lo creado antes de conectar la app, aunque se le aplique un pago en enero | saldos iniciales como facturas, sin filtro |
+| Excluir saldos iniciales | no hay forma; cargarlos antes de conectar | **«saldos primero, app después» es obligatorio** (8.6) |
+| Emisión en lote | no existe | se cae la idea de emitir dos o tres días después (Fase F) |
+| Código QR | se puede usar el de HKA o uno nuevo; el nuevo es inmediato | uno nuevo solo después de la última factura en Sage |
+| En vivo | inmediato y reversible; piden archivos de firma y PIN | Control 4 el 28 sigue |
+| Numeración | el número de QBO; un número repetido se rechaza salvo que sea la misma factura | fijar el primer número de 2027 (E4); `SI-` no llega a eFactura |
+| Notas de crédito | genéricas, sin el CUFE de la factura original | el contador acepta notas genéricas sobre facturas de Sage |
+| Ubicación del receptor | por código postal, aún en pruebas en eFactura (el aviso 1617 no bloquea) | A8 sigue, sin bloquear |
+| CPBS | solo gobierno | sin cambio |
+| ITBMS por línea | prueba de 3 líneas correcta | falta prueba con exenta y descuento (7.3) |
+| Soporte | WhatsApp, horario de oficina | riesgo del 24 dic al 8 ene |
+| Abierto | plazo de anulación («7 días»), editar o borrar en QBO una factura emitida, precio sobre 9,000 folios, qué borran al desconectar | se preguntan antes del 22 |
+
+### 7.1 Lo que debía quedar por escrito (enviado el 16 dic; ver 7.0)
 
 1. **Código QR**: que se usa el mismo código de seguridad que tiene HKA y no se genera uno nuevo
    antes del 23 dic (pedir lo mismo a HKA). Un código nuevo desactiva el de HKA y deja a Sage sin
@@ -250,18 +271,22 @@ va «Otro» y su largo.
     desconectar y **exportación de XML y PDF** si se deja el servicio.
 12. Ambiente de pruebas con el sandbox de Intuit o una empresa QBO de prueba.
 
-### 7.2 Experimento anti-emisión (vie 18, modo prueba, ventana C2)
+### 7.2 Comprobación anti-emisión (vie 18, modo prueba, ventana C2)
+
+eFactura dice que no emite lo creado antes de conectar, ni al aplicarle un pago. Se comprueba igual,
+porque un error ahí emite cientos de facturas ante la DGI:
 
 1. Con la app **desconectada**, crear una factura fechada en diciembre con el artículo «Saldo
-   inicial», prefijo `SI-`, sin impuesto; otra sin marca; y una nota de crédito de saldo inicial.
+   inicial», prefijo `SI-`, sin impuesto, y una nota de crédito de saldo inicial.
 2. Reconectar en modo prueba y esperar 15 a 30 min: **0 emisiones, 0 correos** en el portal.
-3. Editar una, aplicarle un **cobro parcial** y anular otra: tampoco emite.
+3. Aplicarle un **cobro parcial** y editar su memo: tampoco emite.
 4. Crear una factura nueva legítima: emite **exactamente una vez**.
 5. Desconectar; captura de «Mis apps».
 
-Si emite en cualquier caso y eFactura no da exclusión en su servidor, la CxC inicial se carga como
-**asiento por documento** (línea de CxC con cliente) en lugar de facturas; lo decide el contador
-antes del 22 y PR-S lo soporta.
+Si emite en cualquier caso, la CxC inicial se carga como **asiento por documento** (línea de CxC con
+cliente) en lugar de facturas; lo decide el contador antes del 22 y PR-S lo soporta. Como no hay
+exclusión, **nunca se crea una factura de saldo inicial con la app conectada**: el cargador lo
+impide (8.6) y los saldos van antes de reconectar (E3 antes de E4).
 
 ### 7.3 Casos fiscales a probar (vie 18, modo prueba)
 
@@ -299,7 +324,11 @@ Fecha de apertura 31 dic 2026. Ningún documento de saldo inicial lleva ITBMS.
 
 | Riesgo | Prob. | Respuesta |
 |---|---|---|
-| eFactura emite saldos iniciales o facturas de 2026 al reconectar o al cobrar | media | 7.2, 8.6, reconexión en modo prueba (E4) |
+| eFactura emite saldos iniciales o facturas de 2026 al reconectar o al cobrar | baja (eFactura dice que no) | 7.2, 8.6, saldos antes de reconectar, reconexión en modo prueba (E4) |
+| Alguien crea una factura con la app conectada antes de los saldos | media | la app no se conecta hasta E4; solo cotizaciones del 24 al 31 |
+| La app o la DGI fallan el 4 ene y no hay emisión en lote | media | no entregar sin factura; contingencia definida antes del 28 (Fase F) |
+| Notas de crédito genéricas sin CUFE original | segura | el contador las acepta antes del 22 |
+| Soporte solo por WhatsApp en horario de oficina | segura | pruebas antes del 24; contacto con nombre |
 | Código QR nuevo desactiva HKA | media | 7.1.1 por escrito con los dos PAC |
 | «En vivo» no llega antes del 28 (afiliación, certificado) | media | pagar el 18; Control 4; B1 |
 | Certificado vence el 17 ene | media | A3; `.p12` actual en mano |
@@ -316,8 +345,8 @@ Fecha de apertura 31 dic 2026. Ningún documento de saldo inicial lleva ITBMS.
 
 ## 10. Plan B1 (decidido de antemano)
 
-Se activa el **vie 18** si no hay respuestas escritas de eFactura sobre el código QR y la emisión de
-saldos, o no hay contador; el **mar 22** si falla un criterio; el **lun 28** si falla el Control 4.
+Se activa el **vie 18** si falla la comprobación anti-emisión (7.2) sin que el contador acepte la
+CxC por asiento, o no hay contador; el **mar 22** si falla un criterio; el **lun 28** si falla el Control 4.
 
 - Enero se factura en Sage. El certificado se renueva igual.
 - En diciembre se cargan solo cuentas y proveedores en la real.
