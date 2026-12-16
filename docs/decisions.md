@@ -137,3 +137,10 @@ los datos reales del 23. Si falta un criterio, se sigue facturando en Sage y el 
 Quién decidió: Isaac, en el chat del proyecto («Hay posibilidades que podemos hacer un cierre el día
 23 de diciembre… Eso podría autorizarlo… Siempre y cuando tengamos un avance sólido» y «Si, asi como
 indicas»); confirmó por separado ventas, recepciones y pedidos web («Si», 14 dic 19:29 hora de Panamá). Pendiente: pasar el cambio por los tres consultores el 15 dic.
+
+## 2026-12-16 Consulta del plan v3: eFactura y cierre del 23
+Contexto: plan v3 (`docs/plan-de-accion.md`) y consulta `docs/consultas/2026-12-16-efactura-y-cierre-23.md`.
+Resultado: Fable, Astra y Gemini dicen «adelante con cambios» para eFactura PTY como PAC desde QBO y
+para el cierre del 23 dic; probabilidad del 4 ene 40, 60 y 65 %. Cambios incorporados al plan v3.
+Hecho: Isaac desconectó la app de eFactura de la empresa real el 16 dic.
+Pendiente de Isaac: aprobar el plan v3 y los seis criterios del 22.

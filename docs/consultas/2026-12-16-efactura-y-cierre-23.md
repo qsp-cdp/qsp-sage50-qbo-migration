@@ -55,4 +55,45 @@ secretos ni datos personales.
 
 ## Respuestas
 
-(Se añaden cuando estén las tres.)
+Las tres respondieron por separado el 16 dic. Textos completos fuera del repo: Fable y Astra en
+`/mnt/project-files/migracion-qbo/consulta-plan-v3/respuestas-fable-astra.md`; Gemini en el VPS,
+`/home/claude/navegador/salidas/gemini-plan-v3-2026-12-16.md` (hilo T3 be09b29a, leyó FETCH_HEAD
+7b2643f; también leyó con su lector archivos de main de la copia de trabajo).
+
+| | Fable 5.2 | GPT-6.3 Astra | Gemini 4 Carbon |
+|---|---|---|---|
+| eFactura como PAC para QBO | adelante con cambios | adelante con cambios | adelante con cambios |
+| Cierre del 23 dic | adelante con cambios | adelante con cambios | adelante con cambios |
+| Facturar en QBO el 4 ene | 40 % (60 % el 18; 75 % con factura en vivo el 28) | 60 % (85 % si pasan los criterios) | 65 % (80-85 % el 18) |
+
+**Bloqueantes en que coinciden**
+
+1. **Código QR**: uno nuevo desactiva el de HKA y deja a Sage sin facturar y sin vuelta atrás.
+   Mismo código compartido, confirmado por escrito por los dos PAC (los tres).
+2. **Emisión de saldos iniciales**: la app emite al guardar; un cobro en enero actualiza la factura
+   de saldo inicial. Experimento en modo prueba antes del 22 con reconexión, edición y cobro; si
+   emite, filtro en el servidor de eFactura o CxC por asiento (los tres).
+3. **Candado del cargador**: la API no lista apps conectadas; candado con captura en el manifiesto,
+   piloto con relectura y relectura tras reconectar (Fable y Gemini; Astra pide evidencia
+   documentada y autorización limitada).
+4. **Saldos una sola vez** en la real desde la extracción del 31; «solo lo que se movió» era
+   ambiguo (Astra y Fable bloqueante; Gemini lo corrige en la pregunta 9).
+5. **Pedidos web cobrados del 24 al 3 ene**: pasivo de anticipos y sin despacho hasta facturar
+   (Gemini bloqueante; Astra y Fable lo piden al contador).
+
+**Otros cambios adoptados en el plan v3**: preguntas escritas a eFactura (disparadores, exclusión,
+numeración, nota sobre CUFE de HKA, contingencia, soporte, folios, datos, exportación); certificado
+`.p12` válido para los dos PAC; folios insuficientes; prefijo `SI-` en saldos iniciales; casos
+fiscales (natural, extranjero, gobierno, RUC viejo, mixta, redondeo, recibo, nota parcial); A8 sin
+inventar 8-8-7; criterios del 22 reforzados y un sexto (protocolo comunicado); Control 4 con una
+factura «En vivo» real; sin auditoría única de emergencia (Astra); en Sage del 24 al 31 también
+facturas de proveedor y gastos de diciembre; mercancía en cuarentena; descongelar el 29 si falla el
+Control 4; vuelta atrás sin regrabar en Sage lo emitido; contingencia del 4 ene; conciliación
+diaria desde el 4 ene; plan reescrito sin restos de HKA (Fable).
+
+**Diferencias y cómo se resolvieron (propuesta)**: Fable propone que el apto de Gemini de PR-S
+llegue el 28 (PR-S no escribe en la real hasta el 1 ene); Astra y Gemini lo quieren el 22. El plan
+pide los dos aptos de PR-M y el de Astra de PR-S el 22 y el de Gemini de PR-S a más tardar el 28.
+Pago de la cotización: Fable, pagar el 17 o 18 para iniciar la afiliación; Astra y Gemini, después de
+respuestas escritas. El plan paga cuando eFactura confirme por escrito el código QR y el
+certificado, a más tardar el 18.
