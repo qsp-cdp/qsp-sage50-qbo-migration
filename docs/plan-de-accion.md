@@ -1,11 +1,54 @@
 # Plan de acción: de Sage 50 a QuickBooks Online Advanced
 
-**Versión 2 — 2026-12-14**, con el dictamen de Fable 5.2, GPT-6.3 Astra y Gemini 4 Carbon
+**Versión 3 (borrador para consulta) — 2026-12-16**; versión 2 del 2026-12-14, con el dictamen de Fable 5.2, GPT-6.3 Astra y Gemini 4 Carbon
 ([consulta](consultas/2026-12-14-plan-de-accion.md)). Sustituye a la versión 1 del mismo día y al
 plan del 23 nov. Lo que es propuesta y no decisión de Isaac va marcado **(propuesta)**. Nada de
 este plan escribe en la empresa real sin el «envíalo» de Isaac.
 
-## 0. Respuesta corta
+## Cambios de la versión 3 (15 y 16 dic)
+
+Donde las secciones de abajo dicen «HKA» para QuickBooks, ahora es **eFactura PTY**. HKA sigue
+emitiendo desde Sage hasta el corte (módulo de Best Software, que Isaac confirma que sigue funcionando).
+
+**Factura fiscal desde QBO: eFactura PTY (IDEATI, S.A.)**
+
+- HKA respondió el 15 dic que no tiene conector para QBO. eFactura PTY es PAC autorizado (lista de la
+  DGI, Res. 201-5712) y tiene una app lista para QBO: emite al guardar la factura o nota de crédito,
+  devuelve CUFE, autorización y PDF a la factura y la envía por correo al cliente.
+- **Probado en la empresa real el 15 dic**, en modo prueba de eFactura, con consulta previa a Fable y
+  Astra («adelante con cambios») y «envíalo» de Isaac: factura 52854 de 1.00 + 7 % a un cliente de
+  prueba con el RUC de QSS en el campo «Otro»; quedó autorizada en segundos con CUFE, QR y protocolo
+  (punto de facturación 050); DV y tipo de contribuyente los completó eFactura a partir del RUC;
+  ITBMS correcto. Luego se anuló en eFactura, se borró la factura y se inactivó el cliente (8313).
+- Para esa prueba se configuró el impuesto en la real (agencia de Panamá, tasa «7% S»). La real tiene
+  ahora 984 clientes, todos inactivos, y 0 transacciones.
+- **La app de eFactura sigue conectada a la real** con acceso de lectura y escritura. Se desconecta
+  hoy y no se vuelve a conectar hasta después de cargar los saldos iniciales (si no, las facturas de
+  saldo inicial se emitirían ante la DGI). El cargador de saldos se niega a correr si la app está
+  conectada.
+- Para pasar a «En vivo»: afiliación al PAC, certificado (el que Isaac tramita o el que vende
+  eFactura) y código de seguridad del QR (uno nuevo, que desactiva el de HKA, o el mismo compartido
+  con los dos PAC). Cotización EST-009196: 9,000 folios al año, 240.75 con ITBMS; firma electrónica
+  107 aparte; sin pagar.
+- Datos fiscales según eFactura: RUC con guiones en «Otro» del cliente; dirección física 1; código
+  postal = código de ubicación DGI (por defecto 8-8-7); CPBS en la descripción solo para gobierno;
+  sucursal 0000 y punto 050 por defecto. La tabla del CDP sigue siendo la fuente de verdad y alimenta
+  esos campos.
+
+**Cierre de facturación en Sage el 23 dic** (decidido por Isaac el 14 dic, condicionado): ver el
+apartado de abajo y `docs/decisions.md`.
+
+**Criterio 1 del cierre del 23, ajustado**: un PAC con conector a QBO probado en la real con CUFE
+(hecho en modo prueba el 15 dic) **y** fecha cierta para «En vivo» antes del 28 dic (afiliación,
+certificado, código QR), más las pruebas de C2 en modo prueba: gravada, varias líneas, persona
+natural con cédula, consumidor final, gobierno con CPBS, y nota de crédito.
+
+**Abierto con eFactura**: DV y tipo para personas naturales, extranjeros y gobierno; si la app emite
+facturas viejas o abiertas al reconectarse; numeración (QBO sigue en 52854 y Sage usa otro punto);
+si el certificado que tramita Isaac sirve para los dos PAC; volumen y plazos de soporte del 24 dic al
+8 ene; ambiente de pruebas con el sandbox de Intuit.
+
+## 0. Respuesta corta (versión 2, 14 dic)
 
 - **¿Es viable la migración?** Sí. Los tres consultores dicen «viable con cambios».
 - **¿Alcanza el tiempo para facturar en QBO el 4 ene?** Es posible pero no probable. Fable le da
