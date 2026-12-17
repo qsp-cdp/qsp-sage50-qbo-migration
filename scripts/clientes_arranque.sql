@@ -63,4 +63,7 @@ base as (
 select base.*, copia.copia_completa_de
   from base cross join copia
  where por_factura_2026 or por_saldo or por_institucional or por_factura_posterior
+    -- y todo cliente con documentos abiertos en la antigüedad al corte (Gemini, 17 dic): si pagó después
+    -- del corte su saldo de hoy es 0 y quedaría fuera, sin a quién cargarle el documento.
+    or exists (select 1 from sage_qbo.antiguedad_cxc_20261130 a where a.sage_id = base.sage_id)
  order by sage_id;

@@ -48,3 +48,4 @@ select v.vendorid                                        as sage_id,
   left join dir d on d.vendorrecordnumber = v.vendorrecordnumber
  cross join copia
  where v.isinactive = '0' or coalesce(nullif(v.balance, '')::numeric, 0) <> 0
+    or exists (select 1 from sage_qbo.antiguedad_cxp_20261130 a where a.sage_id = v.vendorid)  -- documentos abiertos al corte

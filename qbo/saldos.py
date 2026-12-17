@@ -31,6 +31,7 @@ import hashlib
 import json
 import re
 import sys
+import time
 import uuid
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -49,6 +50,8 @@ ANTIGUO = date(2023, 1, 1)    # documentos anteriores: se resumen aparte
 MAX_DOC = 21                  # largo máximo de DocNumber en QBO
 ITEM_SALDO = "SALDO INICIAL MIGRACION"
 MARCA = re.compile(r"^MIG [0-9a-f]{12} (.+)$")
+PAUSA_S = 0.2              # entre escrituras: el límite de Intuit es ~500 peticiones por minuto
+ESPERAS_429 = (5, 15, 45)  # reintentos ante HTTP 429 (mismo patrón que limpiar_empresa.py)
 
 
 def error(e):
@@ -100,6 +103,24 @@ def armar_plan(que, filas, corte):
         docs.append({"fila": clave["fila"], "sage_id": sid, "documento": num, "fecha": d.isoformat(),
                      "monto": str(m), "original": str(monto(f.get("monto_original")) or ""),
                      "entidad": pos if m > 0 else neg, "numero": numero, "problemas": problemas})
+    # Números repetidos (Gemini, 17 dic): en CxC factura y nota comparten numeración en toda la empresa; en CxP
+    # se repiten por proveedor. Se desambiguan con «-<fila>» para que QBO no rechace (6140) ni confunda.
+    def ambito(d):
+        return d["numero"].casefold() if que == "cxc" else (d["sage_id"], d["numero"].casefold())
+    vistos = {}
+    for d in docs:
+        vistos[ambito(d)] = vistos.get(ambito(d), 0) + 1
+    for d in docs:
+        if vistos[ambito(d)] > 1:
+            sufijo = "-" + d["fila"]
+            d["numero"] = d["numero"][:MAX_DOC - len(sufijo)] + sufijo
+            d["problemas"].append("numero_repetido_desambiguado")
+    finales = {}
+    for d in docs:
+        finales[ambito(d)] = finales.get(ambito(d), 0) + 1
+    for d in docs:
+        if finales[ambito(d)] > 1:
+            d["problemas"].append("bloqueo_numero_repetido")
     filas_dup = {d["fila"] for d in docs if [x["fila"] for x in docs].count(d["fila"]) > 1}
     for d in docs:
         if d["fila"] in filas_dup:
@@ -187,8 +208,9 @@ def por_marca(registros, campo):
 
 
 def cuenta_saldo_inicial(cfg, realm, qs, cc):
-    q = "select * from Account where AccountSubType = 'OpeningBalanceEquity'"
-    cuentas = qs.api_get(cfg, cc._url(realm, "query", query=q)).get("QueryResponse", {}).get("Account", [])
+    # AccountSubType no se puede filtrar en la consulta de QBO (Gemini, 17 dic): se filtra aquí.
+    cuentas = [c for c in cc.cuentas_actuales(cfg, realm)
+               if c.get("AccountSubType") == "OpeningBalanceEquity" and c.get("Active", True)]
     if len(cuentas) != 1:
         raise qs.ErrorQBO(f"Se esperaba una sola cuenta de saldo inicial (Opening Balance Equity) y hay {len(cuentas)}.", 2)
     return cuentas[0]["Id"]
@@ -199,13 +221,45 @@ def articulo_saldo(cfg, realm, qs, cc, cuenta):
     hay = qs.api_get(cfg, cc._url(realm, "query", query=q)).get("QueryResponse", {}).get("Item", [])
     if hay:
         it = hay[0]
-        if it.get("Type") != "Service" or it.get("IncomeAccountRef", {}).get("value") != cuenta or not it.get("Active", True):
+        if (it.get("Type") != "Service" or it.get("IncomeAccountRef", {}).get("value") != cuenta
+                or not it.get("Active", True) or it.get("Taxable")):
             raise qs.ErrorQBO(f"El artículo «{ITEM_SALDO}» existe pero no es de servicio, activo y contra la cuenta de saldo inicial.", 2)
         return it["Id"]
     cuerpo = {"Name": ITEM_SALDO, "Type": "Service", "IncomeAccountRef": {"value": cuenta},
+              "Taxable": False,
               "Description": "Saldo inicial migrado de Sage 50 (contrapartida: saldo inicial)"}
     rid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"qsp-mig/item/{ITEM_SALDO}/{realm}"))
     return cc.api_post(cfg, cc._url(realm, "item", requestid=rid), cuerpo)["Item"]["Id"]
+
+
+def preparar_ventas(cfg, realm, qs, cc):
+    """Solo CxC, solo sandbox. Números propios (si no, QBO pisa SI-…) y sin aplicar créditos solos (si no, cruza
+    notas de crédito con facturas del mismo cliente y los saldos ya no son los de Sage). Gemini, 17 dic."""
+    prefs = qs.api_get(cfg, cc._url(realm, "preferences"))["Preferences"]
+    ventas = prefs.get("SalesFormsPrefs", {})
+    if ventas.get("CustomTxnNumbers") is True and ventas.get("AutoApplyCredit") is False:
+        return "ya estaban"
+    cc.api_post(cfg, cc._url(realm, "preferences"), {
+        "SyncToken": prefs["SyncToken"], "sparse": True,
+        "SalesFormsPrefs": {"CustomTxnNumbers": True, "AutoApplyCredit": False}})
+    ventas = qs.api_get(cfg, cc._url(realm, "preferences"))["Preferences"].get("SalesFormsPrefs", {})
+    if ventas.get("CustomTxnNumbers") is not True or ventas.get("AutoApplyCredit") is not False:
+        raise qs.ErrorQBO("QBO no dejó activar números propios y apagar «aplicar créditos automáticamente». "
+                          "Hazlo a mano en Configuración > Ventas y repite.", 2)
+    return "ajustadas"
+
+
+def publicar(cfg, url, cuerpo, qs, cc):
+    """POST con pausa y reintento ante HTTP 429. El requestid hace que reintentar no duplique."""
+    for espera in ESPERAS_429 + (None,):
+        time.sleep(PAUSA_S)
+        try:
+            return cc.api_post(cfg, url, cuerpo)
+        except qs.ErrorQBO as e:
+            if getattr(e, "status", None) != 429 or espera is None:
+                raise
+            print(f"  HTTP 429: espero {espera} s", flush=True)
+            time.sleep(espera)
 
 
 def cuerpo_doc(que, d, contraparte, cuenta, item):
@@ -252,14 +306,22 @@ def modo_carga(args):
             print("ERROR: 'todos' no va en b028 (lo usan otras pruebas). Usa qbo/vacio.sh.", file=sys.stderr)
             return 2
         cuenta = cuenta_saldo_inicial(cfg, realm, qs, cc)
+        if que == "cxc":
+            print(f"  Preferencias de ventas: {preparar_ventas(cfg, realm, qs, cc)}")
         item = articulo_saldo(cfg, realm, qs, cc, cuenta) if que == "cxc" else None
         contrapartes = por_marca(leer_todo(cfg, realm, qs, cc, contra, "where Active in (true, false)"), "Notes")
-        existentes = {}
+        existentes, ajenos = {}, 0
         for ent in (pos, neg):
             for r in leer_todo(cfg, realm, qs, cc, ent):
                 primera = (r.get("PrivateNote") or "").splitlines()[:1]
                 if primera and primera[0].startswith(f"MIG-SI {huella} {que} "):
                     existentes.setdefault(primera[0], []).append(r)
+                elif primera and primera[0].startswith("MIG-SI ") and f" {que} " in primera[0]:
+                    ajenos += 1
+        if ajenos:  # otro plan ya cargó saldos aquí: seguir los duplicaría (Gemini, 17 dic)
+            print(f"ERROR: hay {ajenos} documentos de saldos de {que} de OTRO plan en esta empresa. "
+                  "No se carga encima: hay que borrar el sandbox o esos documentos primero.", file=sys.stderr)
+            return 2
     except qs.ErrorQBO as e:
         print("ERROR: " + error(e), file=sys.stderr)
         return getattr(e, "exit_code", 2)
@@ -293,22 +355,22 @@ def modo_carga(args):
             dj.write(json.dumps({"fila": d["fila"], "requestid": rid, "va": True}) + "\n")
             dj.flush()
             try:
-                creado = cc.api_post(cfg, url, cuerpo)[ent]
+                creado = publicar(cfg, url, cuerpo, qs, cc)[ent]
             except qs.ErrorQBO as e:
                 errores += 1
-                print(f"  fila {d['fila']} ({ent}): ERROR de la API: {sin_datos(e)}")
+                print(f"  fila {d['fila']} ({ent}): ERROR de la API: {error(e)}")
                 continue
             dj.write(json.dumps({"fila": d["fila"], "requestid": rid, "qbo_id": creado["Id"], "ent": ent}) + "\n")
             dj.flush()
             hechos.append((d, creado["Id"]))
             if p6 is None:
                 try:
-                    otra = cc.api_post(cfg, url, cuerpo)[ent]
+                    otra = publicar(cfg, url, cuerpo, qs, cc)[ent]
                     p6 = otra["Id"] == creado["Id"]
                     print(f"  P6 idempotencia con requestid: {'OK' if p6 else 'FALLA'} ({ent} {creado['Id']} y {otra['Id']})")
                 except qs.ErrorQBO as e:
                     p6 = False
-                    print(f"  P6 idempotencia con requestid: FALLA, error de la API: {sin_datos(e)}")
+                    print(f"  P6 idempotencia con requestid: FALLA, error de la API: {error(e)}")
                 malos += 0 if p6 else 1
                 dj.write(json.dumps({"p6": p6, "fila": d["fila"]}) + "\n")
                 dj.flush()
@@ -320,7 +382,7 @@ def modo_carga(args):
             for r in leer_todo(cfg, realm, qs, cc, ent):
                 actuales[(ent, r["Id"])] = r
     except qs.ErrorQBO as e:
-        print("ERROR al releer: " + sin_datos(e), file=sys.stderr)
+        print("ERROR al releer: " + error(e), file=sys.stderr)
         return 1
     cargado = Decimal("0")
     for d, qid in hechos:
@@ -332,9 +394,12 @@ def modo_carga(args):
             continue
         total = Decimal(str(r.get("TotalAmt", "0"))).quantize(Decimal("0.01"))
         saldo = r.get("Balance")
-        if total != esperado or (saldo is not None and Decimal(str(saldo)).quantize(Decimal("0.01")) != esperado):
+        if (total != esperado or (saldo is not None and Decimal(str(saldo)).quantize(Decimal("0.01")) != esperado)
+                or r.get("DocNumber") != d["numero"]):
             malos += 1
-            print(f"  fila {d['fila']}: {d['entidad']} {qid} quedó con total {total} y saldo {saldo} (esperado {esperado})")
+            otro_num = " y otro número" if r.get("DocNumber") != d["numero"] else ""
+            print(f"  fila {d['fila']}: {d['entidad']} {qid} quedó con total {total} y saldo {saldo}{otro_num} "
+                  f"(esperado {esperado})")
             continue
         cargado += Decimal(d["monto"])
     plan_total = sum((Decimal(d["monto"]) for d in docs), Decimal("0"))
