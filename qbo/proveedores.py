@@ -30,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clientes import (MAX, correos, diferencias, escribir_privado, fuera_del_repo, limpio,  # noqa: E402
-                      nombres_ocupados, revisar_manifiesto, ruc_util)
+                      nombres_ocupados, revisar_manifiesto, ruc_util, sin_datos)
 
 CARPETA = Path.home() / ".qsp-qbo" / "proveedores"
 ALTERNO = " (Proveedor)"
@@ -237,7 +237,7 @@ def modo_carga(args):
                 creado = cc.api_post(cfg, url, cuerpo)["Vendor"]
             except qs.ErrorQBO as e:
                 errores += 1
-                print(f"  {i + 1:3} ERROR de la API: {str(e)[:300]}")
+                print(f"  {i + 1:3} ERROR de la API: {sin_datos(e)}")
                 continue
             dj.write(json.dumps({"sage_id": sid, "requestid": rid, "qbo_id": creado["Id"]}) + "\n")
             dj.flush()
@@ -252,7 +252,7 @@ def modo_carga(args):
                     print(f"  P6 idempotencia con requestid: {'OK' if p6 else 'FALLA'} (Id {creado['Id']} y {otra['Id']}, {n})")
                 except qs.ErrorQBO as e:
                     p6 = False
-                    print(f"  P6 idempotencia con requestid: FALLA, error de la API: {str(e)[:300]}")
+                    print(f"  P6 idempotencia con requestid: FALLA, error de la API: {sin_datos(e)}")
                 malos += 0 if p6 else 1
                 dj.write(json.dumps({"p6": p6, "sage_id": sid}) + "\n")
                 dj.flush()

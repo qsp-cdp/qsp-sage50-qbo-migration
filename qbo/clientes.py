@@ -268,6 +268,17 @@ def leer_cliente(cfg, realm, qs, cc, cid):
     return qs.api_get(cfg, cc._url(realm, f"customer/{cid}"))["Customer"]
 
 
+def sin_datos(e):
+    """Resumen de un error de la API sin los valores enviados (QBO los repite en el mensaje: un correo, un
+    nombre). Solo códigos y campos; el texto completo no se imprime."""
+    t = str(e)
+    codigos = sorted(set(re.findall(r'"code"\s*:\s*"?(\w+)', t)))
+    campos = sorted(set(re.findall(r'"element"\s*:\s*"([^"]{0,60})"', t)))
+    http = re.search(r"\b(4\d\d|5\d\d)\b", t)
+    return (f"HTTP {http.group(1) if http else '?'} · código {', '.join(codigos) or '?'} · "
+            f"campo {', '.join(campos) or '?'}")
+
+
 def como_difiere(a, b):
     """Cómo difieren dos textos sin mostrar su contenido: largos y, en la primera diferencia, el código
     Unicode de cada lado (U+000A es salto de línea, U+000D retorno, U+00A0 espacio duro)."""
@@ -359,7 +370,7 @@ def modo_muestra(args):
                 creado = cc.api_post(cfg, url, cuerpo)["Customer"]
             except qs.ErrorQBO as e:
                 errores += 1
-                print(f"  {i + 1:3} ERROR de la API: {str(e)[:300]}")
+                print(f"  {i + 1:3} ERROR de la API: {sin_datos(e)}")
                 continue
             dj.write(json.dumps({"sage_id": sid, "requestid": rid, "qbo_id": creado["Id"]}) + "\n")
             dj.flush()
@@ -375,7 +386,7 @@ def modo_muestra(args):
                           f"(Id {creado['Id']} y {otra['Id']}, {n} con ese nombre)")
                 except qs.ErrorQBO as e:
                     p6 = False
-                    print(f"  P6 idempotencia con requestid: FALLA, error de la API: {str(e)[:300]}")
+                    print(f"  P6 idempotencia con requestid: FALLA, error de la API: {sin_datos(e)}")
                 malos += 0 if p6 else 1
                 dj.write(json.dumps({"p6": p6, "sage_id": sid}) + "\n")
                 dj.flush()
