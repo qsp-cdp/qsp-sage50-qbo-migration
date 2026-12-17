@@ -48,7 +48,7 @@ def main():
     os.umask(0o077)
     destino.mkdir(parents=True, exist_ok=True, mode=0o700)
     # Una sola transacción de solo lectura; ON_ERROR_STOP para no dejar un CSV a medias como si fuera bueno.
-    envuelto = "begin isolation level repeatable read read only;\n" + sql.rstrip().rstrip(";") + ";\ncommit;\n"
+    envuelto = "begin isolation level repeatable read read only;\n" + sql.rstrip().rstrip(";") + "\n;\ncommit;\n"  # «;» en línea propia: un comentario final no se lo traga
     r = subprocess.run(["psql", "service=qbo_mig", "-X", "-q", "--csv",
                         "-v", "ON_ERROR_STOP=1", "-f", "-"],
                        input=envuelto, capture_output=True, text=True, timeout=600)
