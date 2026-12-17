@@ -62,3 +62,24 @@ bloqueante `actualizar` (código del checkout de codex ejecutado como qbo-mig). 
 - sudoers con `Defaults!/usr/local/sbin/qbo-mig-run env_reset,!setenv` y comprobación con `sudo -l -U claude`.
 - `extraer.py` ya no imprime el texto de psql: solo el nivel y el SQLSTATE.
 - Los tokens de la empresa real NO van a qbo-mig: irán a un usuario aparte sin sudo desde claude ni codex.
+
+## Versión 3 (tras Gemini, 17 dic 2026)
+
+Gemini 4 Carbon: «adelante con cambios», con un BLOQUEANTE: `qbo-mig-desplegar.sh` clonaba como root desde
+la copia de codex con `safe.directory`; un `.git/config` plantado por codex (p. ej. `uploadpack.packObjectsHook`)
+ejecutaría comandos como root. Cambios aplicados:
+
+1. **Despliegue**: root ya no lee la copia de codex. Claude deja un paquete git en `/tmp/qbo-mig.bundle`;
+   `qbo-mig-desplegar` (instalado una vez en `/usr/local/sbin`, root, 700, con su sha256 comprobado tras
+   instalar) copia el bundle, hace `git bundle unbundle` en su repo bare `/opt/qbo-mig/origen.git`, comprueba
+   que el SHA exista y extrae solo ese árbol con `git archive | tar --no-same-owner`. No usa GitHub (root no
+   tiene credenciales del repo privado); el SHA fija el contenido. Del mismo árbol instala el lanzador y la
+   regla de sudoers (pasada por `visudo -cf` antes de moverla), y para si encuentra copias de
+   `tokens_sandbox_vacio*` en /home/codex o /home/claude. Al final muestra `sudo -l -U claude`.
+2. Sudoers con `use_pty`; `/usr/bin/python3 -B -E -s -u`; `vacio.sh` exige exactamente 2 argumentos.
+3. `qbo/sin_traza.py`: el lanzador y vacio.sh corren los scripts a través de él; una excepción no prevista
+   solo imprime tipo y archivo:línea, nunca el mensaje.
+4. `tokens_vigentes` exige que el `realm_id` de los tokens sea la empresa esperada.
+
+Probado en un contenedor como root: despliegue correcto, SHA inexistente rechazado, sudoers válido,
+lanzador con argumentos inválidos rechazado, sin `__pycache__` en /opt.
