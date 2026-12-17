@@ -39,7 +39,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 CARPETA = Path.home() / ".qsp-qbo" / "clientes"
 TIPOS = {"J", "F", "N", "G", "E"}  # como vienen de Sage (customfield3); su traducción a la DGI no se decide aquí
-CORREO = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[A-Za-z]{2,}$")
+CORREO = re.compile(r"^[A-Za-z0-9._%+'\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")  # solo ASCII: QBO rechaza tildes (error 2210, ensayo del 16 dic)
 UBICACION = re.compile(r"^\d{1,2}-\d{1,2}-\d{1,2}$")  # provincia-distrito-corregimiento
 MAX = {"DisplayName": 500, "CompanyName": 100, "correo": 100, "telefono": 30, "Line": 500, "City": 255,
        "PostalCode": 30, "Notes": 2000}
@@ -266,17 +266,28 @@ def leer_cliente(cfg, realm, qs, cc, cid):
     return qs.api_get(cfg, cc._url(realm, f"customer/{cid}"))["Customer"]
 
 
-def diferencias(esperado, real):
-    """Campos del cuerpo enviado que QBO no guardó igual."""
+def como_difiere(a, b):
+    """Cómo difieren dos textos sin mostrar su contenido: largos y, en la primera diferencia, el código
+    Unicode de cada lado (U+000A es salto de línea, U+000D retorno, U+00A0 espacio duro)."""
+    if not isinstance(a, str) or not isinstance(b, str):
+        return f"esperado {type(a).__name__}, QBO {type(b).__name__}"
+    i = next((k for k, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    cp = lambda t: f"U+{ord(t[i]):04X}" if i < len(t) else "fin"  # noqa: E731
+    return f"largo {len(a)} y {len(b)}, primera diferencia en {i}: {cp(a)} y {cp(b)}"
+
+
+def diferencias(esperado, real, detalle=False):
+    """Campos del cuerpo enviado que QBO no guardó igual (con detalle sin datos si se pide)."""
     dif = []
     for k, v in esperado.items():
         r = real.get(k)
         if isinstance(v, dict):
             for kk, vv in v.items():
-                if (r or {}).get(kk) != vv:
-                    dif.append(f"{k}.{kk}")
+                rr = (r or {}).get(kk)
+                if rr != vv:
+                    dif.append(f"{k}.{kk}" + (f" ({como_difiere(vv, rr)})" if detalle else ""))
         elif r != v:
-            dif.append(k)
+            dif.append(k + (f" ({como_difiere(v, r)})" if detalle else ""))
     return dif
 
 
@@ -372,7 +383,7 @@ def modo_muestra(args):
         print("  P6 sin verificar: no hay en el diario una repetición con requestid que haya salido bien")
     actuales = {r["Id"]: r for ent, r in nombres_ocupados(cfg, realm, qs, cc).values() if ent == "Customer"}
     for c, cid in hechos:
-        dif = diferencias(c["cuerpo"], actuales.get(cid) or leer_cliente(cfg, realm, qs, cc, cid))
+        dif = diferencias(c["cuerpo"], actuales.get(cid) or leer_cliente(cfg, realm, qs, cc, cid), True)
         if dif:
             malos += 1
             print(f"  Id {cid}: QBO guardó distinto {', '.join(dif)}")

@@ -260,7 +260,7 @@ def modo_carga(args):
     actuales = {r["Id"]: r for ent, r in nombres_ocupados(cfg, realm, qs, cc).values() if ent == "Vendor"}
     for cuerpo, vid in hechos:
         real = actuales.get(vid) or qs.api_get(cfg, cc._url(realm, f"vendor/{vid}"))["Vendor"]
-        dif = diferencias(cuerpo, real)
+        dif = diferencias(cuerpo, real, True)
         if dif:
             malos += 1
             print(f"  Id {vid}: QBO guardó distinto {', '.join(dif)}")
