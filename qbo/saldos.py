@@ -51,6 +51,11 @@ ITEM_SALDO = "SALDO INICIAL MIGRACION"
 MARCA = re.compile(r"^MIG [0-9a-f]{12} (.+)$")
 
 
+def error(e):
+    """Errores HTTP de QBO sin datos (solo código y campo); los propios del script, con su texto (no llevan datos)."""
+    return sin_datos(e) if getattr(e, "status", None) else str(e)
+
+
 def monto(v):
     try:
         return Decimal(str(v).replace(",", "").strip()).quantize(Decimal("0.01"))
@@ -256,7 +261,7 @@ def modo_carga(args):
                 if primera and primera[0].startswith(f"MIG-SI {huella} {que} "):
                     existentes.setdefault(primera[0], []).append(r)
     except qs.ErrorQBO as e:
-        print("ERROR: " + sin_datos(e), file=sys.stderr)
+        print("ERROR: " + error(e), file=sys.stderr)
         return getattr(e, "exit_code", 2)
 
     diario = escribir_privado(BASE / que / f"diario-sandbox-{realm}-{huella}.jsonl", "", "a")
