@@ -7,6 +7,7 @@
 # Ojo: la protección contra la empresa real es el host de sandbox fijo en qbo_sandbox.py, que usan los tres
 # scripts admitidos; este lanzador solo evita b028 y los modos que no hacen falta.
 set -e
+[ "$#" -eq 2 ] || { echo "vacio.sh: uso: sh qbo/vacio.sh SCRIPT MODO" >&2; exit 2; }
 RAIZ="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)"  # ruta absoluta de este checkout, sin CDPATH
 cd "$RAIZ"
 case "$1 $2" in
@@ -34,4 +35,4 @@ export QBO_TOKEN_FILE="$HOME/.qsp-qbo/tokens_sandbox_vacio.json"
 export QBO_REALM_ID="$REALM"
 SCRIPT="$RAIZ/$1"
 shift
-exec python3 -E -s -u "$SCRIPT" "$@"
+exec /usr/bin/python3 -B -E -s -u "$RAIZ/qbo/sin_traza.py" "$SCRIPT" "$@"

@@ -11,10 +11,9 @@
 # - Solo sandbox 897a (qbo/vacio.sh) o la base en solo lectura. Nada toca la empresa real.
 #
 # Instalación (root, tras revisar):
-#   install -o root -g root -m 755 scripts/qbo-mig-run.sh /usr/local/sbin/qbo-mig-run
-#   printf '%s\n' 'Defaults!/usr/local/sbin/qbo-mig-run env_reset,!setenv' \
-#     'claude ALL=(qbo-mig) NOPASSWD: /usr/local/sbin/qbo-mig-run' > /etc/sudoers.d/qbo-mig-run
-#   chmod 440 /etc/sudoers.d/qbo-mig-run && visudo -c && sudo -l -U claude
+#   No se instala a mano: lo instala qbo-mig-desplegar (versión 3) desde el mismo commit revisado, con la
+#   regla de sudoers 'Defaults!/usr/local/sbin/qbo-mig-run env_reset,!setenv,use_pty' y
+#   'claude ALL=(qbo-mig) NOPASSWD: /usr/local/sbin/qbo-mig-run'.
 # Uso (como claude):  sudo -u qbo-mig /usr/local/sbin/qbo-mig-run ACCION [ARGUMENTOS] </dev/null
 
 if [ "${QBO_MIG_LIMPIO:-}" != 1 ]; then  # primera pasada: rehacer el entorno desde cero
@@ -25,7 +24,7 @@ set -eu
 [ "$(/usr/bin/id -un)" = "qbo-mig" ] || { echo "qbo-mig-run: debe correr como qbo-mig" >&2; exit 2; }
 umask 077
 REPO=/opt/qbo-mig/repo
-PY="/usr/bin/python3 -E -s -u"
+PY="/usr/bin/python3 -B -E -s -u qbo/sin_traza.py"  # -B: con -E no vale PYTHONDONTWRITEBYTECODE
 uso() { echo "acciones: version | estado | extraer Q | plan clientes FECHA TOLERA | plan proveedores FECHA |" \
              "cargar Q muestra|todos | cuentas plan|aplicar   (Q = clientes o proveedores)" >&2; exit 2; }
 for a in "$@"; do  # sin caracteres de control ni nada fuera de letras, dígitos y guiones
