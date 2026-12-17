@@ -3,7 +3,7 @@
 """
 extraer.py · Corre las SQL de arranque del repo contra sage_qbo (solo lectura) y deja los CSV con manifiesto
 
-    python3 qbo/extraer.py --que clientes|proveedores [--salida DIR]
+    python3 qbo/extraer.py --que clientes|proveedores|cxc|cxp [--salida DIR]
 
 Lo corre el usuario Unix `qbo-mig` del VPS (no `codex`), con el rol `qbo_mig_lector` de la base del CDP
 (solo SELECT en sage_qbo; aprobado por Isaac el 16 dic 2026 tras consultar a Fable, Astra y Gemini).
@@ -30,7 +30,9 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 SQL = {"clientes": RAIZ / "scripts" / "clientes_arranque.sql",
-       "proveedores": RAIZ / "scripts" / "proveedores_arranque.sql"}
+       "proveedores": RAIZ / "scripts" / "proveedores_arranque.sql",
+       "cxc": RAIZ / "scripts" / "cxc_arranque.sql",
+       "cxp": RAIZ / "scripts" / "cxp_arranque.sql"}
 
 
 def main():
