@@ -34,4 +34,4 @@ export QBO_TOKEN_FILE="$HOME/.qsp-qbo/tokens_sandbox_vacio.json"
 export QBO_REALM_ID="$REALM"
 SCRIPT="$RAIZ/$1"
 shift
-exec python3 -u "$SCRIPT" "$@"
+exec python3 -E -s -u "$SCRIPT" "$@"

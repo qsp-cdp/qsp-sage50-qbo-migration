@@ -47,3 +47,18 @@ Para: Fable 5.2, GPT-6.3 Astra y Gemini 4 Carbon (consultores). Isaac aprobó la
 3. ¿Ven en el lanzador alguna vía para leer datos personales, escapar de la lista o tocar la real?
 4. ¿Qué más exigirían antes de mover a `qbo-mig` los tokens de la empresa real (no forman parte de esta
    propuesta)?
+
+## Versión 2 (tras Fable y Astra, ambos «adelante con cambios»)
+
+Fable reprodujo un escape a shell por el paginador de `git log` en un pty pequeño y ambos marcaron como
+bloqueante `actualizar` (código del checkout de codex ejecutado como qbo-mig). Cambios aplicados:
+
+- Sin git en el lanzador; `version` lee `/opt/qbo-mig/VERSION`. Sin acción `actualizar`.
+- El código corre desde `/opt/qbo-mig/repo` (root:root, solo lectura, sin `.git`), desplegado por Isaac como
+  root con `scripts/qbo-mig-desplegar.sh SHA` (clon sin enlaces duros, checkout del SHA exacto, borra `.git`).
+- `env -i` con HOME, PATH y LANG fijos; rutas absolutas; `python3 -E -s -u`; PYTHONDONTWRITEBYTECODE.
+- Argumentos: solo letras, dígitos y guiones; aridad exacta por acción; fecha real (`date -d`); tolerancia
+  0 a 2000. `flock` (una ejecución a la vez) y `logger` de cada invocación.
+- sudoers con `Defaults!/usr/local/sbin/qbo-mig-run env_reset,!setenv` y comprobación con `sudo -l -U claude`.
+- `extraer.py` ya no imprime el texto de psql: solo el nivel y el SQLSTATE.
+- Los tokens de la empresa real NO van a qbo-mig: irán a un usuario aparte sin sudo desde claude ni codex.

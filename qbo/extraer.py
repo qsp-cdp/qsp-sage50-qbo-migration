@@ -22,6 +22,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -50,7 +51,12 @@ def main():
                         "-v", "ON_ERROR_STOP=1", "-f", "-"],
                        input=envuelto, capture_output=True, text=True, timeout=600)
     if r.returncode != 0:
-        print("ERROR de psql: " + r.stderr.strip()[:500], file=sys.stderr)
+        # Sin el texto de psql: puede citar valores. Solo la primera palabra del mensaje (FATAL, ERROR...) y el
+        # código SQLSTATE si lo trae.
+        estado = re.search(r"\b((?=[0-9A-Z]*[0-9])[0-9A-Z]{5})\b", r.stderr or "")
+        nivel = (r.stderr or "").strip().split(":")[0][:40]
+        print(f"ERROR de psql (salida {r.returncode}): {nivel} {estado.group(1) if estado else ''}".rstrip(),
+              file=sys.stderr)
         return 2
     texto = r.stdout
     filas = list(csv.DictReader(io.StringIO(texto)))
