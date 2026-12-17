@@ -74,8 +74,9 @@ def proveedor(fila):
     if len(nombre) > MAX["CompanyName"]:
         prob.append("nombre_largo")
     nombre = nombre[:MAX["DisplayName"] - len(ALTERNO)]
-    cuerpo = {"DisplayName": nombre, "CompanyName": nombre[:MAX["CompanyName"]],
-              "Notes": f"FISCAL|RUC={ruc or ''}|DV={dv or ''}"}
+    # Vendor no tiene Notes en la API (QBO lo ignora: 10 proveedores de muestra en 897a, 17 dic). La marca MIG
+    # va en AcctNum; RUC, DV y la cuenta de Sage quedan solo en el plan hasta decidir dónde van en QBO.
+    cuerpo = {"DisplayName": nombre, "CompanyName": nombre[:MAX["CompanyName"]]}
     if correo:
         cuerpo["PrimaryEmailAddr"] = {"Address": correo}
     for campo, valor in (("PrimaryPhone", tel), ("Mobile", tel2), ("Fax", fax)):
@@ -88,10 +89,11 @@ def proveedor(fila):
         cuerpo["WebAddr"] = {"URI": web if "://" in web else "http://" + web}
     cuenta = limpio(fila.get("nuestra_cuenta"))
     if cuenta:
-        cuerpo["AcctNum"] = cuenta[:100]
+        prob.append("cuenta_sage_sin_campo_en_qbo")
     if dire:
         cuerpo["BillAddr"] = dire
     return {"sage_id": fila["sage_id"], "cuerpo": cuerpo, "alterno": nombre + ALTERNO,
+            "fiscal": f"FISCAL|RUC={ruc or ''}|DV={dv or ''}", "nuestra_cuenta": cuenta,
             "problemas": sorted(set(prob))}
 
 
@@ -117,7 +119,7 @@ def armar_plan(filas):
     base = json.dumps(provs, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     huella = hashlib.sha256(base.encode("utf-8")).hexdigest()[:12]
     for p in provs:
-        p["cuerpo"]["Notes"] += f"\nMIG {huella} {p['sage_id']}"
+        p["cuerpo"]["AcctNum"] = f"MIG {huella} {p['sage_id']}"
     return {"huella": huella, "proveedores": provs}
 
 
@@ -188,7 +190,20 @@ def modo_carga(args):
             p6_antes = p6_antes or json.loads(linea).get("p6") is True
         except ValueError:
             pass
-    hechos, errores, malos, ya, alternos, p6 = [], 0, 0, 0, 0, None
+    # Proveedores que este script ya creó aquí con otro plan (diarios de otras huellas), para adoptarlos en vez
+    # de chocar por nombre: los 10 de muestra del 17 dic se crearon sin marca porque Vendor no guarda Notes.
+    previos = {}
+    for otro in CARPETA.glob(f"diario-sandbox-{realm}-*.jsonl"):
+        if otro == diario:
+            continue
+        for linea in otro.read_text(encoding="utf-8").splitlines():
+            try:
+                d = json.loads(linea)
+            except ValueError:
+                continue
+            if d.get("qbo_id") and d.get("sage_id"):
+                previos[d["qbo_id"]] = d["sage_id"]
+    hechos, errores, malos, ya, alternos, adoptados, p6 = [], 0, 0, 0, 0, 0, None
     with open(diario, "a", encoding="utf-8") as dj:
         for i, p in enumerate(lote):
             sid = p["sage_id"]
@@ -204,12 +219,28 @@ def modo_carga(args):
                     decidido = nombre
                     break
                 ent, r = previo
-                if ent == "Vendor" and marca in (r.get("Notes") or "").splitlines():
+                if ent == "Vendor" and (r.get("AcctNum") or "") == marca:
                     decidido = ("ya", r)
+                    break
+                if ent == "Vendor" and previos.get(r["Id"]) == sid and not (r.get("AcctNum") or "").startswith("MIG "):
+                    decidido = ("adoptar", r)
                     break
                 if ent == "Vendor":  # otro proveedor ajeno con ese nombre: no se toca ni se esquiva
                     decidido = ("ajeno", ent, r)
                     break
+            if isinstance(decidido, tuple) and decidido[0] == "adoptar":
+                r = decidido[1]
+                try:  # solo se le pone la marca; el resto ya es lo del plan y se compara al final
+                    r = cc.api_post(cfg, cc._url(realm, "vendor"), {"Id": r["Id"], "SyncToken": r["SyncToken"],
+                                                                     "sparse": True, "AcctNum": marca})["Vendor"]
+                except qs.ErrorQBO as e:
+                    errores += 1
+                    print(f"  {i + 1:3} ERROR de la API al marcar el proveedor propio previo: {sin_datos(e)}")
+                    continue
+                dj.write(json.dumps({"sage_id": sid, "qbo_id": r["Id"], "adoptado": True}) + "\n")
+                dj.flush()
+                adoptados += 1
+                decidido = ("ya", r)
             if isinstance(decidido, tuple) and decidido[0] == "ya":
                 r = decidido[1]
                 if not r.get("Active", True):
@@ -268,7 +299,7 @@ def modo_carga(args):
             malos += 1
             print(f"  Id {vid}: QBO guardó distinto {', '.join(dif)}")
     print(f"Sandbox · plan {huella} · lote {len(lote)} · creados {len(hechos) - ya} · ya estaban {ya} · "
-          f"con nombre alterno {alternos} · con problema {malos} · errores de la API {errores}. Diario: {diario}")
+          f"adoptados de otro plan {adoptados} · con nombre alterno {alternos} · con problema {malos} · errores de la API {errores}. Diario: {diario}")
     return 0 if not malos and not errores else 1
 
 

@@ -234,17 +234,22 @@ def articulo_saldo(cfg, realm, qs, cc, cuenta):
 
 def preparar_ventas(cfg, realm, qs, cc):
     """Solo CxC, solo sandbox. Números propios (si no, QBO pisa SI-…) y sin aplicar créditos solos (si no, cruza
-    notas de crédito con facturas del mismo cliente y los saldos ya no son los de Sage). Gemini, 17 dic."""
+    notas de crédito con facturas del mismo cliente y los saldos ya no son los de Sage). Gemini, 17 dic.
+    AutoApplyCredit es de solo lectura en la API: se apaga a mano y aquí solo se comprueba. El POST lleva solo
+    CustomTxnNumbers (con el SalesFormsPrefs entero QBO respondió 400/2010 por sus claves de solo lectura)."""
     prefs = qs.api_get(cfg, cc._url(realm, "preferences"))["Preferences"]
     ventas = prefs.get("SalesFormsPrefs", {})
-    if ventas.get("CustomTxnNumbers") is True and ventas.get("AutoApplyCredit") is False:
+    if ventas.get("AutoApplyCredit") is not False:
+        raise qs.ErrorQBO("«Aplicar créditos automáticamente» está activo y la API no lo puede apagar. Apágalo a mano "
+                          "en Cuenta y configuración > Avanzado > Automatización y repite.", 2)
+    if ventas.get("CustomTxnNumbers") is True:
         return "ya estaban"
-    aviso = ("QBO no dejó activar números de transacción propios (Configuración > Ventas) y apagar "
-             "«aplicar créditos automáticamente» (Configuración > Avanzado > Automatización). Hazlo a mano y repite.")
+    aviso = ("QBO no dejó activar los números de transacción personalizados. Actívalos a mano en Cuenta y "
+             "configuración > Ventas > Formulario de ventas y repite.")
     try:
         cc.api_post(cfg, cc._url(realm, "preferences"), {
             "Id": prefs.get("Id"), "SyncToken": prefs["SyncToken"], "sparse": True,
-            "SalesFormsPrefs": {**ventas, "CustomTxnNumbers": True, "AutoApplyCredit": False}})
+            "SalesFormsPrefs": {"CustomTxnNumbers": True}})
     except qs.ErrorQBO as e:
         raise qs.ErrorQBO(f"{aviso} ({error(e)})", 2)
     ventas = qs.api_get(cfg, cc._url(realm, "preferences"))["Preferences"].get("SalesFormsPrefs", {})
@@ -313,7 +318,9 @@ def modo_carga(args):
         if que == "cxc":
             print(f"  Preferencias de ventas: {preparar_ventas(cfg, realm, qs, cc)}")
         item = articulo_saldo(cfg, realm, qs, cc, cuenta) if que == "cxc" else None
-        contrapartes = por_marca(leer_todo(cfg, realm, qs, cc, contra, "where Active in (true, false)"), "Notes")
+        # La marca del cliente va en Notes; Vendor no tiene Notes en la API y la lleva en AcctNum (17 dic).
+        contrapartes = por_marca(leer_todo(cfg, realm, qs, cc, contra, "where Active in (true, false)"),
+                                 "Notes" if contra == "Customer" else "AcctNum")
         existentes, ajenos = {}, 0
         for ent in (pos, neg):
             for r in leer_todo(cfg, realm, qs, cc, ent):
