@@ -110,6 +110,8 @@ def cliente(fila):
         prob.append("contribuyente_sin_ubicacion_dgi")
 
     linea1, linea2 = limpio(fila.get("linea1")), limpio(fila.get("linea2"))
+    if linea2 and not linea1:  # QBO descarta Line2 si no hay Line1 (28 casos en el ensayo del 16 dic)
+        linea1, linea2 = linea2, None
     if not linea1:
         prob.append("sin_direccion")
     dire = {k: v for k, v in {"Line1": linea1, "Line2": linea2, "City": limpio(fila.get("ciudad")),

@@ -15,6 +15,8 @@ casos = [
  ("duplicado  prueba", "dup2@prueba.pa", "", "", "", "", "F", "", "", "", "", ""),
  ("Nombre Muy Largo " + "X" * 95, "largo@prueba.pa", "", "", "155600003-2-2022", "1", "J", "Calle 2", "", "David", "Chiriquí", "4-1-1"),
  ("Extranjero Ltd.", "foreign@example.com", "+1 305 555 0100", "", "PASSPORT123", "", "E", "1 Main St", "", "Miami", "FL", "33101"),
+ ("RUC Parecido a Tarjeta S.A.", "tarjeta@prueba.pa", "6000-0006", "", "4111111-1-111114", "33", "J", "Calle 4", "", "Panamá", "", ""),
+ ("Solo Linea Dos S.A.", "linea2@prueba.pa", "6000-0007", "", "", "", "J", "", "Local 9, Calle 7", "", "", ""),
  ("Teléfono Largo Corp", "", "6000-0004 ext 1234 / 6000-0005 ext 99", "", "155600004-2-2023", "33", "J", "Calle 3", "", "Panamá", "", ""),
 ]
 with open(d / "sinteticos.csv", "w", newline="", encoding="utf-8") as fh:

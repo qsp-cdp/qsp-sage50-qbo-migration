@@ -59,7 +59,10 @@ def proveedor(fila):
     ruc, dv = ruc_util(fila.get("ruc")), limpio(fila.get("dv"))
     if not ruc:
         prob.append("sin_ruc")
-    dire = {k: v for k, v in {"Line1": limpio(fila.get("linea1")), "Line2": limpio(fila.get("linea2")),
+    l1, l2 = limpio(fila.get("linea1")), limpio(fila.get("linea2"))
+    if l2 and not l1:  # QBO descarta Line2 si no hay Line1
+        l1, l2 = l2, None
+    dire = {k: v for k, v in {"Line1": l1, "Line2": l2,
                               "City": limpio(fila.get("ciudad")),
                               "CountrySubDivisionCode": limpio(fila.get("provincia")),
                               "PostalCode": limpio(fila.get("codigo_postal")),
