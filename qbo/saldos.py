@@ -239,13 +239,17 @@ def preparar_ventas(cfg, realm, qs, cc):
     ventas = prefs.get("SalesFormsPrefs", {})
     if ventas.get("CustomTxnNumbers") is True and ventas.get("AutoApplyCredit") is False:
         return "ya estaban"
-    cc.api_post(cfg, cc._url(realm, "preferences"), {
-        "SyncToken": prefs["SyncToken"], "sparse": True,
-        "SalesFormsPrefs": {"CustomTxnNumbers": True, "AutoApplyCredit": False}})
+    aviso = ("QBO no dejó activar números de transacción propios (Configuración > Ventas) y apagar "
+             "«aplicar créditos automáticamente» (Configuración > Avanzado > Automatización). Hazlo a mano y repite.")
+    try:
+        cc.api_post(cfg, cc._url(realm, "preferences"), {
+            "Id": prefs.get("Id"), "SyncToken": prefs["SyncToken"], "sparse": True,
+            "SalesFormsPrefs": {**ventas, "CustomTxnNumbers": True, "AutoApplyCredit": False}})
+    except qs.ErrorQBO as e:
+        raise qs.ErrorQBO(f"{aviso} ({error(e)})", 2)
     ventas = qs.api_get(cfg, cc._url(realm, "preferences"))["Preferences"].get("SalesFormsPrefs", {})
     if ventas.get("CustomTxnNumbers") is not True or ventas.get("AutoApplyCredit") is not False:
-        raise qs.ErrorQBO("QBO no dejó activar números propios y apagar «aplicar créditos automáticamente». "
-                          "Hazlo a mano en Configuración > Ventas y repite.", 2)
+        raise qs.ErrorQBO(aviso, 2)
     return "ajustadas"
 
 
