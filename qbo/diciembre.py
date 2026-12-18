@@ -489,8 +489,12 @@ def modo_carga(args):
             if i and i % 200 == 0:
                 print(f"  ... {i} de {len(ops)}", flush=True)
             clave = (op["clase"], op["sage_doc"])
-            if any(p.startswith("bloqueo") for p in op["problemas"]):
-                k = "bloqueo: " + ", ".join(p for p in op["problemas"] if p.startswith("bloqueo"))
+            # Los asientos generales de Sage no tienen fila 0 (todas sus filas son líneas): su «sin cabecera» no
+            # bloquea. Se corrige aquí y no en el plan para no cambiar la huella de lo ya cargado (caef20683e05).
+            bloq = [p for p in op["problemas"] if p.startswith("bloqueo")
+                    and not (op["clase"] == "AS" and p == "bloqueo_sin_cabecera")]
+            if bloq:
+                k = "bloqueo: " + ", ".join(bloq)
                 faltas[k] = faltas.get(k, 0) + 1
                 continue
             previos = hechos.get(op["marca"], [])
