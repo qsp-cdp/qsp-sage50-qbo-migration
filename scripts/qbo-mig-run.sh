@@ -27,7 +27,7 @@ REPO=/opt/qbo-mig/repo
 PY="/usr/bin/python3 -B -E -s -u qbo/sin_traza.py"  # -B: con -E no vale PYTHONDONTWRITEBYTECODE
 uso() { echo "acciones: version | estado | extraer Q | plan clientes FECHA TOLERA | plan proveedores FECHA |" \
              "plan saldos cxc|cxp FECHA CORTE | plan articulos|apertura FECHA CORTE | cargar Q muestra|todos |" \
-             "cargar apertura asiento | cuentas plan|aplicar (extraer: clientes, proveedores, cxc, cxp, articulos o" \
+             "cargar apertura asiento | plan clientes-fe FECHA | cargar clientes-fe muestra|todos | cuentas plan|aplicar (extraer: clientes, proveedores, cxc, cxp, articulos o" \
              "apertura; cargar Q: clientes, proveedores, cxc, cxp o articulos)" >&2; exit 2; }
 for a in "$@"; do  # sin caracteres de control ni nada fuera de letras, dígitos y guiones
   case "$a" in ""|*[!A-Za-z0-9-]*) uso ;; esac
@@ -71,6 +71,10 @@ case "${1:-} $#" in
     exec $PY qbo/clientes.py plan --entrada "$HOME/.qsp-qbo/clientes/arranque.csv" \
          --copia-esperada "$3" --max-sin-copia "$4" ;;
   "plan 3")
+    if [ "$2" = clientes-fe ]; then
+      fecha "$3"
+      exec $PY qbo/clientes_fe.py plan --entrada "$HOME/.qsp-qbo/clientes/arranque.csv" --copia-esperada "$3"
+    fi
     [ "$2" = proveedores ] || uso
     fecha "$3"
     exec $PY qbo/proveedores.py plan --entrada "$HOME/.qsp-qbo/proveedores/arranque.csv" --copia-esperada "$3" ;;
@@ -80,6 +84,8 @@ case "${1:-} $#" in
         exec /bin/sh qbo/vacio.sh "qbo/$2.py" "$3" ;;
       "cxc muestra"|"cxc todos"|"cxp muestra"|"cxp todos")
         exec /bin/sh qbo/vacio.sh qbo/saldos.py "$2-$3" ;;
+      "clientes-fe muestra"|"clientes-fe todos")
+        exec /bin/sh qbo/vacio.sh qbo/clientes_fe.py "$3" ;;
       "apertura asiento")
         exec /bin/sh qbo/vacio.sh qbo/apertura.py cargar ;;
       *) uso ;;
