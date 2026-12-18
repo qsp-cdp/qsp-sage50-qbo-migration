@@ -35,7 +35,8 @@ SQL = {"clientes": RAIZ / "scripts" / "clientes_arranque.sql",
        "cxp": RAIZ / "scripts" / "cxp_arranque.sql",
        "articulos": RAIZ / "scripts" / "articulos_arranque.sql",
        "apertura": RAIZ / "scripts" / "apertura_arranque.sql",
-       "ordenes": RAIZ / "scripts" / "ordenes_arranque.sql"}
+       "ordenes": RAIZ / "scripts" / "ordenes_arranque.sql",
+       "diciembre": RAIZ / "scripts" / "diciembre_arranque.sql"}
 
 
 def main():
