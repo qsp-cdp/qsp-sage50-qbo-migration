@@ -32,7 +32,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 SQL = {"clientes": RAIZ / "scripts" / "clientes_arranque.sql",
        "proveedores": RAIZ / "scripts" / "proveedores_arranque.sql",
        "cxc": RAIZ / "scripts" / "cxc_arranque.sql",
-       "cxp": RAIZ / "scripts" / "cxp_arranque.sql"}
+       "cxp": RAIZ / "scripts" / "cxp_arranque.sql",
+       "articulos": RAIZ / "scripts" / "articulos_arranque.sql"}
 
 
 def main():

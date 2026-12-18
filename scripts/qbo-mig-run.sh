@@ -26,8 +26,8 @@ umask 077
 REPO=/opt/qbo-mig/repo
 PY="/usr/bin/python3 -B -E -s -u qbo/sin_traza.py"  # -B: con -E no vale PYTHONDONTWRITEBYTECODE
 uso() { echo "acciones: version | estado | extraer Q | plan clientes FECHA TOLERA | plan proveedores FECHA |" \
-             "plan saldos cxc|cxp FECHA CORTE | cargar Q muestra|todos | cuentas plan|aplicar" \
-             "(extraer: clientes, proveedores, cxc o cxp; cargar: clientes, proveedores, cxc o cxp)" >&2; exit 2; }
+             "plan saldos cxc|cxp FECHA CORTE | plan articulos FECHA CORTE | cargar Q muestra|todos | cuentas plan|aplicar" \
+             "(extraer y cargar: clientes, proveedores, cxc, cxp o articulos)" >&2; exit 2; }
 for a in "$@"; do  # sin caracteres de control ni nada fuera de letras, dígitos y guiones
   case "$a" in ""|*[!A-Za-z0-9-]*) uso ;; esac
 done
@@ -45,7 +45,7 @@ case "${1:-} $#" in
   "estado 1")
     exec /bin/sh qbo/vacio.sh qbo/qbo_sandbox.py estado ;;
   "extraer 2")
-    case "$2" in clientes|proveedores|cxc|cxp) ;; *) uso ;; esac
+    case "$2" in clientes|proveedores|cxc|cxp|articulos) ;; *) uso ;; esac
     exec $PY qbo/extraer.py --que "$2" ;;
   "plan 5")
     [ "$2" = saldos ] || uso
@@ -54,6 +54,11 @@ case "${1:-} $#" in
     exec $PY qbo/saldos.py plan --que "$3" --entrada "$HOME/.qsp-qbo/$3/arranque.csv" \
          --copia-esperada "$4" --corte "$5" ;;
   "plan 4")
+    if [ "$2" = articulos ]; then
+      fecha "$3"; fecha "$4"
+      exec $PY qbo/articulos.py plan --entrada "$HOME/.qsp-qbo/articulos/arranque.csv" \
+           --copia-esperada "$3" --corte "$4"
+    fi
     [ "$2" = clientes ] || uso
     fecha "$3"
     case "$4" in [0-9]|[0-9][0-9]|[0-9][0-9][0-9]|1[0-9][0-9][0-9]|2000) ;; *) uso ;; esac  # 0 a 2000
@@ -65,7 +70,7 @@ case "${1:-} $#" in
     exec $PY qbo/proveedores.py plan --entrada "$HOME/.qsp-qbo/proveedores/arranque.csv" --copia-esperada "$3" ;;
   "cargar 3")
     case "$2 $3" in
-      "clientes muestra"|"clientes todos"|"proveedores muestra"|"proveedores todos")
+      "clientes muestra"|"clientes todos"|"proveedores muestra"|"proveedores todos"|"articulos muestra"|"articulos todos")
         exec /bin/sh qbo/vacio.sh "qbo/$2.py" "$3" ;;
       "cxc muestra"|"cxc todos"|"cxp muestra"|"cxp todos")
         exec /bin/sh qbo/vacio.sh qbo/saldos.py "$2-$3" ;;
