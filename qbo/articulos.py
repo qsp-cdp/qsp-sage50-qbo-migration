@@ -168,6 +168,19 @@ def modo_plan(args):
     return 1 if bloqueos else 0
 
 
+class SinItem(Exception):
+    """QBO respondió 200 sin el artículo (p. ej. un Fault en el cuerpo)."""
+
+
+def item_de(resp):
+    if isinstance(resp, dict) and isinstance(resp.get("Item"), dict) and resp["Item"].get("Id"):
+        return resp["Item"]
+    errs = ((resp or {}).get("Fault") or {}).get("Error") or [] if isinstance(resp, dict) else []
+    codigos = ", ".join(sorted({str(x.get("code")) for x in errs if isinstance(x, dict)})) or "sin código"
+    claves = ", ".join(sorted(resp)) if isinstance(resp, dict) else type(resp).__name__
+    raise SinItem(f"códigos {codigos}; claves de la respuesta: {claves}")  # sin datos del artículo
+
+
 def cuerpo_qbo(a, cuentas):
     """Cambia los números de cuenta de Sage por los Id de QBO. Devuelve (cuerpo, faltantes)."""
     c, faltan = dict(a["cuerpo"]), []
@@ -233,7 +246,7 @@ def modo_carga(args):
         print("ERROR: " + error(e), file=sys.stderr)
         return getattr(e, "exit_code", 2)
 
-    propios = {}
+    propios, enviados = {}, set()
     for d in CARPETA.glob(f"diario-sandbox-{realm}-*.jsonl"):
         for linea in d.read_text(encoding="utf-8").splitlines():
             try:
@@ -242,6 +255,8 @@ def modo_carga(args):
                 continue
             if x.get("qbo_id") and x.get("sage_id"):
                 propios[x["qbo_id"]] = x["sage_id"]
+            if x.get("va") and x.get("sage_id") and x.get("requestid"):
+                enviados.add((x["sage_id"], x["requestid"]))
     diario = escribir_privado(CARPETA / f"diario-sandbox-{realm}-{huella}.jsonl", "", "a")
     hechos, ya, malos, errores, p6 = [], 0, 0, 0, None
     with open(diario, "a", encoding="utf-8") as dj:
@@ -257,6 +272,22 @@ def modo_carga(args):
                 print(f"  {a['sage_id']}: faltan en QBO las cuentas {', '.join(sorted(set(faltan)))}")
                 continue
             previo = items.get(a["sage_id"].casefold())
+            rid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"qsp-mig-item/{huella}/{a['sage_id']}"))
+            url = cc._url(realm, "item", requestid=rid)
+            if previo and previo["Id"] not in propios and (a["sage_id"], rid) in enviados:
+                # Corrida cortada: se mandó con este requestid y no quedó el Id. Repetir el mismo requestid
+                # devuelve el artículo que QBO creó entonces; si es el mismo Id, es nuestro.
+                try:
+                    otra = item_de(publicar(cfg, url, cuerpo, qs, cc))
+                except (qs.ErrorQBO, SinItem) as e:
+                    otra = None
+                    print(f"  {a['sage_id']}: no se pudo comprobar el requestid anterior: {error(e) if isinstance(e, qs.ErrorQBO) else e}")
+                if otra and otra["Id"] == previo["Id"]:
+                    propios[previo["Id"]] = a["sage_id"]
+                    dj.write(json.dumps({"sage_id": a["sage_id"], "requestid": rid, "qbo_id": previo["Id"],
+                                         "reconocido_por_requestid": True}) + "\n")
+                    dj.flush()
+                    print(f"  {a['sage_id']}: reconocido por su requestid (Item {previo['Id']})")
             if previo:
                 if propios.get(previo["Id"]) == a["sage_id"]:
                     ya += 1
@@ -265,25 +296,27 @@ def modo_carga(args):
                     malos += 1
                     print(f"  {a['sage_id']}: ya hay un artículo ajeno con ese nombre (Id {previo['Id']}); no se toca")
                 continue
-            rid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"qsp-mig-item/{huella}/{a['sage_id']}"))
-            url = cc._url(realm, "item", requestid=rid)
             dj.write(json.dumps({"sage_id": a["sage_id"], "requestid": rid, "va": True}) + "\n")
             dj.flush()
             try:
-                creado = publicar(cfg, url, cuerpo, qs, cc)["Item"]
+                creado = item_de(publicar(cfg, url, cuerpo, qs, cc))
             except qs.ErrorQBO as e:
                 errores += 1
                 print(f"  {a['sage_id']} ({cuerpo['Type']}): ERROR de la API: {error(e)}")
+                continue
+            except SinItem as e:
+                errores += 1
+                print(f"  {a['sage_id']} ({cuerpo['Type']}): ERROR de la API (respuesta sin Item): {e}")
                 continue
             dj.write(json.dumps({"sage_id": a["sage_id"], "requestid": rid, "qbo_id": creado["Id"]}) + "\n")
             dj.flush()
             hechos.append((a, cuerpo, creado["Id"]))
             if p6 is None:
                 try:
-                    otra = publicar(cfg, url, cuerpo, qs, cc)["Item"]
+                    otra = item_de(publicar(cfg, url, cuerpo, qs, cc))
                     p6 = otra["Id"] == creado["Id"]
                     print(f"  P6 idempotencia con requestid: {'OK' if p6 else 'FALLA'} (Item {creado['Id']} y {otra['Id']})")
-                except qs.ErrorQBO as e:
+                except (qs.ErrorQBO, SinItem) as e:
                     p6 = False
                     print(f"  P6 idempotencia con requestid: FALLA, error de la API: {error(e)}")
                 malos += 0 if p6 else 1
