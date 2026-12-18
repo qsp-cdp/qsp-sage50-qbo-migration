@@ -569,6 +569,9 @@ def modo_carga(args):
             print(f"  {op['clase']} {op['sage_doc']}: {qid} no aparece al releer")
             continue
         total = Decimal(str(doc.get("TotalAmt", "0"))).quantize(C2)
+        if op["clase"] == "AS":  # JournalEntry.TotalAmt siempre es 0 en la API (doc de Intuit): se suman los débitos
+            total = sum((Decimal(str(x.get("Amount", 0))) for x in doc.get("Line", [])
+                         if (x.get("JournalEntryLineDetail") or {}).get("PostingType") == "Debit"), Decimal(0)).quantize(C2)
         if total != Decimal(op["total"]).quantize(C2):
             malos += 1
             print(f"  {op['clase']} {op['sage_doc']}: QBO {qid} quedó con total {total} (esperado {op['total']})")
