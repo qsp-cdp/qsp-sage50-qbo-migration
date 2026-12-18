@@ -14,8 +14,8 @@ case "$1 $2" in
   "qbo/qbo_sandbox.py estado"|"qbo/qbo_sandbox.py empresa"|"qbo/qbo_sandbox.py conectar") ;;
   "qbo/crear_cuentas.py plan"|"qbo/crear_cuentas.py aplicar"|"qbo/crear_cuentas.py probar-sistema") ;;
   "qbo/clientes.py muestra"|"qbo/clientes.py todos"|"qbo/proveedores.py muestra"|"qbo/proveedores.py todos") ;;
-  "qbo/apertura.py cargar"|"qbo/clientes_fe.py muestra"|"qbo/clientes_fe.py todos"|"qbo/articulos.py muestra"|"qbo/articulos.py todos"|"qbo/saldos.py cxc-muestra"|"qbo/saldos.py cxc-todos"|"qbo/saldos.py cxp-muestra"|"qbo/saldos.py cxp-todos") ;;
-  *) echo "vacio.sh: solo qbo_sandbox.py estado|empresa|conectar, crear_cuentas.py plan|aplicar|probar-sistema, clientes.py o proveedores.py muestra|todos, articulos.py muestra|todos, apertura.py cargar, clientes_fe.py muestra|todos, o saldos.py cxc|cxp-muestra|todos" >&2; exit 2 ;;
+  "qbo/apertura.py cargar"|"qbo/marcas.py muestra"|"qbo/marcas.py todos"|"qbo/clientes_fe.py muestra"|"qbo/clientes_fe.py todos"|"qbo/articulos.py muestra"|"qbo/articulos.py todos"|"qbo/saldos.py cxc-muestra"|"qbo/saldos.py cxc-todos"|"qbo/saldos.py cxp-muestra"|"qbo/saldos.py cxp-todos") ;;
+  *) echo "vacio.sh: solo qbo_sandbox.py estado|empresa|conectar, crear_cuentas.py plan|aplicar|probar-sistema, clientes.py o proveedores.py muestra|todos, articulos.py muestra|todos, apertura.py cargar, clientes_fe.py muestra|todos, marcas.py muestra|todos, o saldos.py cxc|cxp-muestra|todos" >&2; exit 2 ;;
 esac
 for a in "$@"; do
   case "$a" in *real*|*produccion*) echo "vacio.sh: argumento no permitido: $a" >&2; exit 2 ;; esac

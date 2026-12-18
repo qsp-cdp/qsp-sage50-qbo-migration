@@ -7,11 +7,10 @@ Paso B2 del plan de acción v2 (docs/plan-de-accion.md). Dos modos:
 
     python3 qbo/clientes.py plan --entrada ARRANQUE.csv --salida PLAN.json --copia-esperada AAAA-MM-DD
         Fuera de línea, sin red. Lee la lista corta (salida de scripts/clientes_arranque.sql) y arma
-        un cliente de QBO por fila: nombre único, correo y teléfono, dirección y una línea fiscal fija
-        en las notas (RUC, DV, tipo y ubicación DGI). Imprime solo conteos, nunca datos de clientes.
-        Los datos fiscales se guardan aparte en el plan: dónde los lea el emisor de la factura
-        electrónica (notas, campo «Other», código postal) se decide después y se aplica desde el
-        mismo plan, sin rehacer la carga.
+        un cliente de QBO por fila: nombre único, correo, teléfonos en formato 999-9999 / 9999-9999,
+        dirección y el RUC en «Otro» (AlternatePhone), donde lo lee eFactura. Las notas solo llevan la
+        marca «MIG <huella> <IdSage>», que qbo/marcas.py borra al terminar (Isaac, 18 dic). DV, tipo y
+        ubicación DGI quedan en el plan (y en el CDP). Imprime solo conteos, nunca datos de clientes.
 
     python3 qbo/clientes.py todos --plan PLAN.json     (ensayo general: el plan entero, igual que muestra)
     python3 qbo/clientes.py muestra --plan PLAN.json --n 30
@@ -60,6 +59,47 @@ def ruc_util(v):
     return None if v is None or re.fullmatch(r"[0\-\s.]+", v) else v
 
 
+DV_FINAL = re.compile(r"\s*D\.?\s*V\.?\s*[:#]?\s*\d{1,2}\s*$", re.IGNORECASE)
+MAX_OTRO = 30
+
+
+def ruc_otro(v):
+    """RUC para el campo «Otro» (AlternatePhone), donde lo lee eFactura: con guiones como en la DGI, sin DV ni
+    otro texto (correo de eFactura del 18 dic). Devuelve (ruc o None, problema o None)."""
+    r = DV_FINAL.sub("", limpio(v) or "").strip()
+    if not r or not re.search(r"[1-9]", r):
+        return None, "sin_ruc_o_en_ceros"
+    if len(r) > MAX_OTRO:
+        return None, "ruc_demasiado_largo"
+    return r, None
+
+
+def telefonos(*valores):
+    """Números en el formato que acepta eFactura (999-9999 o 9999-9999; si no, lo ignora). Separa varios números
+    por «/», «,» o «;», quita extensiones y descarta trozos de menos de 7 cifras. Devuelve (lista, problemas)."""
+    nums, prob = [], set()
+    for v in valores:
+        for parte in re.split(r"[/,;]| y ", limpio(v) or ""):
+            if re.search(r"ext", parte, re.IGNORECASE):
+                prob.add("telefono_con_extension")
+                parte = re.split(r"ext", parte, flags=re.IGNORECASE)[0]
+            d = re.sub(r"\D", "", parte)
+            if len(d) == 7:
+                n = f"{d[:3]}-{d[3:]}"
+            elif len(d) == 8:
+                n = f"{d[:4]}-{d[4:]}"
+            elif len(d) > 8:
+                prob.add("telefono_no_panameno_o_largo")
+                n = parte.strip()[:MAX["telefono"]]
+            else:
+                continue
+            if n not in nums:
+                nums.append(n)
+    if len(nums) > 2:
+        prob.add("telefono_mas_de_dos")
+    return nums, prob
+
+
 def correos(v):
     partes = [p for p in re.split(r"[;,\s]+", limpio(v) or "") if p]
     validos = [p for p in partes if CORREO.match(p)]
@@ -82,10 +122,9 @@ def cliente(fila):
     if correo and len(correo) > MAX["correo"]:
         prob.append("correo_largo")
         correo = validos[0]
-    tel, tel2 = limpio(fila.get("telefono")), limpio(fila.get("telefono2"))
-    for t in (tel, tel2):
-        if t and len(t) > MAX["telefono"]:
-            prob.append("telefono_largo")
+    nums, ptel = telefonos(fila.get("telefono"), fila.get("telefono2"))
+    prob += sorted(ptel)
+    tel, tel2 = (nums + [None, None])[:2]
     if not correo and not tel and not tel2:
         prob.append("sin_correo_ni_telefono")  # el CDP exige uno de los dos
 
@@ -123,16 +162,20 @@ def cliente(fila):
             break
 
     fiscal = {"ruc": ruc, "dv": dv, "tipo": tipo, "ubicacion": ubic}
-    cuerpo = {"DisplayName": nombre[:MAX["DisplayName"]], "CompanyName": nombre[:MAX["CompanyName"]],
-              "Notes": "FISCAL|" + "|".join(f"{k.upper()}={v or ''}" for k, v in fiscal.items())}
+    # Notas limpias (Isaac, 18 dic): sin línea FISCAL; DV, tipo y ubicación quedan en el plan y en el CDP. La
+    # marca MIG se añade abajo y se borra al final de la carga con qbo/marcas.py.
+    cuerpo = {"DisplayName": nombre[:MAX["DisplayName"]], "CompanyName": nombre[:MAX["CompanyName"]]}
+    otro, _ = ruc_otro(fila.get("ruc"))
+    if otro:
+        cuerpo["AlternatePhone"] = {"FreeFormNumber": otro}
     if len(nombre) > MAX["CompanyName"]:
         prob.append("nombre_largo")
     if correo:
         cuerpo["PrimaryEmailAddr"] = {"Address": correo}
     if tel:
-        cuerpo["PrimaryPhone"] = {"FreeFormNumber": tel[:MAX["telefono"]]}
+        cuerpo["PrimaryPhone"] = {"FreeFormNumber": tel}
     if tel2:
-        cuerpo["Mobile"] = {"FreeFormNumber": tel2[:MAX["telefono"]]}
+        cuerpo["Mobile"] = {"FreeFormNumber": tel2}
     if dire:
         cuerpo["BillAddr"] = dire
     return {"sage_id": fila["sage_id"], "cuerpo": cuerpo, "fiscal": fiscal, "problemas": sorted(set(prob))}
@@ -161,7 +204,7 @@ def armar_plan(filas):
     base = json.dumps(clientes, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     huella = hashlib.sha256(base.encode("utf-8")).hexdigest()[:12]
     for c in clientes:
-        c["cuerpo"]["Notes"] += f"\nMIG {huella} {c['sage_id']}"
+        c["cuerpo"]["Notes"] = f"MIG {huella} {c['sage_id']}"
         if len(c["cuerpo"]["Notes"]) > MAX["Notes"]:
             c["problemas"] = sorted(set(c["problemas"]) | {"bloqueo_notas_largas"})
     return {"huella": huella, "clientes": clientes}

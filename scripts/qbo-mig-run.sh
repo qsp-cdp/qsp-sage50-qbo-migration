@@ -27,7 +27,7 @@ REPO=/opt/qbo-mig/repo
 PY="/usr/bin/python3 -B -E -s -u qbo/sin_traza.py"  # -B: con -E no vale PYTHONDONTWRITEBYTECODE
 uso() { echo "acciones: version | estado | extraer Q | plan clientes FECHA TOLERA | plan proveedores FECHA |" \
              "plan saldos cxc|cxp FECHA CORTE | plan articulos|apertura FECHA CORTE | cargar Q muestra|todos |" \
-             "cargar apertura asiento | plan clientes-fe FECHA | cargar clientes-fe muestra|todos | cuentas plan|aplicar (extraer: clientes, proveedores, cxc, cxp, articulos o" \
+             "cargar apertura asiento | plan clientes-fe FECHA | cargar clientes-fe muestra|todos | marcas muestra|todos (último paso) | cuentas plan|aplicar (extraer: clientes, proveedores, cxc, cxp, articulos o" \
              "apertura; cargar Q: clientes, proveedores, cxc, cxp o articulos)" >&2; exit 2; }
 for a in "$@"; do  # sin caracteres de control ni nada fuera de letras, dígitos y guiones
   case "$a" in ""|*[!A-Za-z0-9-]*) uso ;; esac
@@ -90,6 +90,9 @@ case "${1:-} $#" in
         exec /bin/sh qbo/vacio.sh qbo/apertura.py cargar ;;
       *) uso ;;
     esac ;;
+  "marcas 2")
+    case "$2" in muestra|todos) ;; *) uso ;; esac
+    exec /bin/sh qbo/vacio.sh qbo/marcas.py "$2" ;;
   "cuentas 2")
     case "$2" in plan|aplicar) ;; *) uso ;; esac
     exec /bin/sh qbo/vacio.sh qbo/crear_cuentas.py "$2" ;;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-clientes_fe.py · Plazo de crédito y RUC en el campo «Otro» de los clientes ya cargados (ENSAYO, 897a)
+clientes_fe.py · Plazo de crédito, RUC en «Otro» y teléfonos en formato eFactura de los clientes ya cargados (ENSAYO, 897a)
 
     python3 qbo/clientes_fe.py plan --entrada ARRANQUE.csv --copia-esperada AAAA-MM-DD [--salida PLAN.json]
         Sin red. Desde el CSV de scripts/clientes_arranque.sql: RUC (campo 1 de Sage) para el campo «Otro» del
@@ -11,7 +11,8 @@ clientes_fe.py · Plazo de crédito y RUC en el campo «Otro» de los clientes y
 
     python3 qbo/clientes_fe.py muestra [--n 20] | todos   [--plan PLAN.json]
         Solo sandbox. Crea los términos que falten, ubica a cada cliente por su marca «MIG <huella> <IdSage>» en
-        Notes (de cualquier plan de clientes) y hace un sparse update solo de AlternatePhone y SalesTermRef. No
+        Notes (de cualquier plan de clientes) y hace un sparse update solo de AlternatePhone, SalesTermRef,
+        PrimaryPhone y Mobile (teléfonos como 999-9999 / 9999-9999, que eFactura toma del principal). No
         toca a un cliente sin marca. Relee y compara.
 
 Exit codes: 0 = OK · 1 = bloqueos, diferencias o errores de la API · 2 = error de uso o de entorno.
@@ -21,29 +22,15 @@ import argparse
 import csv
 import hashlib
 import json
-import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clientes import escribir_privado, fuera_del_repo, revisar_manifiesto  # noqa: E402
+from clientes import escribir_privado, fuera_del_repo, revisar_manifiesto, ruc_otro, telefonos  # noqa: E402
 from saldos import error, leer_todo, por_marca, publicar  # noqa: E402
 
 CARPETA = Path.home() / ".qsp-qbo" / "clientes_fe"
 TERMINOS = {30: "Neto 30", 60: "Neto 60"}
-DV_FINAL = re.compile(r"\s*D\.?\s*V\.?\s*[:#]?\s*\d{1,2}\s*$", re.IGNORECASE)
-MAX_OTRO = 30
-
-
-def ruc_otro(v):
-    r = DV_FINAL.sub("", (v or "").strip()).strip()
-    if not r or not re.search(r"[1-9]", r):
-        return None, "sin_ruc_o_en_ceros"
-    if len(r) > MAX_OTRO:
-        return None, "ruc_demasiado_largo"
-    return r, None
-
-
 def armar_plan(filas):
     cli, conteo = [], {}
     for f in filas:
@@ -60,8 +47,12 @@ def armar_plan(filas):
         termino = TERMINOS.get(plazo)
         if plazo and not termino:
             conteo[f"plazo_{plazo}_sin_termino"] = conteo.get(f"plazo_{plazo}_sin_termino", 0) + 1
-        if ruc or termino:
-            cli.append({"sage_id": sid, "otro": ruc, "termino": termino})
+        nums, ptel = telefonos(f.get("telefono"), f.get("telefono2"))
+        for x in ptel:
+            conteo[x] = conteo.get(x, 0) + 1
+        tel, movil = (nums + [None, None])[:2]
+        if ruc or termino or tel:
+            cli.append({"sage_id": sid, "otro": ruc, "termino": termino, "tel": tel, "movil": movil})
     base = json.dumps(cli, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return {"huella": hashlib.sha256(base.encode("utf-8")).hexdigest()[:12], "clientes": cli, "conteo": conteo}
 
@@ -85,7 +76,8 @@ def modo_plan(args):
     c = plan["clientes"]
     print(f"Plan {plan['huella']} · {len(filas)} clientes en el CSV · {len(c)} con algo que poner · "
           f"RUC en «Otro» {sum(1 for x in c if x['otro'])} · "
-          + " · ".join(f"{t} {sum(1 for x in c if x['termino'] == t)}" for t in TERMINOS.values()))
+          + " · ".join(f"{t} {sum(1 for x in c if x['termino'] == t)}" for t in TERMINOS.values())
+          + f" · teléfono {sum(1 for x in c if x.get('tel'))} · móvil {sum(1 for x in c if x.get('movil'))}")
     for k, n in sorted(plan["conteo"].items()):
         print(f"  {k:28} {n}")
     print(f"Guardado en {salida} (600).")
@@ -151,6 +143,9 @@ def modo_carga(args):
             cambio["AlternatePhone"] = {"FreeFormNumber": x["otro"]}
         if x["termino"] and (r.get("SalesTermRef") or {}).get("value") != terminos[x["termino"]]:
             cambio["SalesTermRef"] = {"value": terminos[x["termino"]]}
+        for campo, k in (("PrimaryPhone", "tel"), ("Mobile", "movil")):
+            if x.get(k) and (r.get(campo) or {}).get("FreeFormNumber") != x[k]:
+                cambio[campo] = {"FreeFormNumber": x[k]}
         if not cambio:
             ya += 1
             hechos.append((x, qid))
@@ -176,6 +171,9 @@ def modo_carga(args):
             dif.append("Otro")
         if x["termino"] and (r.get("SalesTermRef") or {}).get("value") != terminos[x["termino"]]:
             dif.append("término")
+        for campo, nom, k in (("PrimaryPhone", "teléfono", "tel"), ("Mobile", "móvil", "movil")):
+            if x.get(k) and (r.get(campo) or {}).get("FreeFormNumber") != x[k]:
+                dif.append(nom)
         if dif:
             malos += 1
             print(f"  {x['sage_id']}: QBO guardó distinto {', '.join(dif)}")
