@@ -146,13 +146,20 @@ def modo_plan(args):
 
 
 def cuerpo(d, contraparte, items):
+    """items: nombre casefold → registro Item de QBO. La fecha del documento no puede ser anterior al inicio del
+    inventario de sus artículos (QBO: 6270; se cargaron con existencia al 30 nov): se corre a esa fecha y la
+    de Sage queda en la nota."""
+    fecha = d["fecha"]
+    for x in d["lineas"]:
+        if x["articulo"]:
+            fecha = max(fecha, items[x["articulo"].casefold()].get("InvStartDate") or fecha)
     lineas = []
     for x in d["lineas"]:
         if not x["articulo"]:
             lineas.append({"DetailType": "DescriptionOnly", "Description": x["descripcion"],
                            "DescriptionLineDetail": {}})
             continue
-        det = {"ItemRef": {"value": items[x["articulo"].casefold()]}, "Qty": float(x["cantidad"]),
+        det = {"ItemRef": {"value": items[x["articulo"].casefold()]["Id"]}, "Qty": float(x["cantidad"]),
                "UnitPrice": float(x["precio"])}
         if d["tipo"] == "OC":
             lineas.append({"DetailType": "ItemBasedExpenseLineDetail", "Amount": float(x["importe"]),
@@ -161,8 +168,9 @@ def cuerpo(d, contraparte, items):
             det["TaxCodeRef"] = {"value": "NON"}
             lineas.append({"DetailType": "SalesItemLineDetail", "Amount": float(x["importe"]),
                            "Description": x["descripcion"], "SalesItemLineDetail": det})
-    nota = f"{d['marca']}\nSage {d['referencia'] or '(sin número)'} · ITBMS en Sage {d['itbms_sage']}"
-    c = {"TxnDate": d["fecha"], "DocNumber": d["numero"], "PrivateNote": nota, "Line": lineas}
+    nota = (f"{d['marca']}\nSage {d['referencia'] or '(sin número)'} · fecha en Sage {d['fecha']} · "
+            f"ITBMS en Sage {d['itbms_sage']}")
+    c = {"TxnDate": fecha, "DocNumber": d["numero"], "PrivateNote": nota, "Line": lineas}
     if d["tipo"] == "OC":
         c["VendorRef"] = {"value": contraparte}
         c["POStatus"] = "Open"
@@ -218,7 +226,7 @@ def modo_carga(args):
         proveedores = por_marca(leer_todo(cfg, realm, qs, cc, "Vendor", "where Active in (true, false)"), "AcctNum")
         items = {}
         for r in leer_todo(cfg, realm, qs, cc, "Item", "where Active in (true, false)"):
-            items.setdefault(r["Name"].casefold(), []).append(r["Id"])
+            items.setdefault(r["Name"].casefold(), []).append(r)
         repetidos = {k for k, v in items.items() if len(v) > 1}
         items = {k: v[0] for k, v in items.items() if len(v) == 1}
         propios, ajenos = marcados(cfg, realm, qs, cc, huella)
