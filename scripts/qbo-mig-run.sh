@@ -27,8 +27,8 @@ REPO=/opt/qbo-mig/repo
 PY="/usr/bin/python3 -B -E -s -u qbo/sin_traza.py"  # -B: con -E no vale PYTHONDONTWRITEBYTECODE
 uso() { echo "acciones: version | estado | extraer Q | plan clientes FECHA TOLERA | plan proveedores FECHA |" \
              "plan saldos cxc|cxp FECHA CORTE | plan articulos|apertura FECHA CORTE | cargar Q muestra|todos |" \
-             "cargar apertura asiento | plan clientes-fe FECHA | cargar clientes-fe muestra|todos | marcas muestra|todos (último paso) | cuentas plan|aplicar (extraer: clientes, proveedores, cxc, cxp, articulos o" \
-             "apertura; cargar Q: clientes, proveedores, cxc, cxp o articulos)" >&2; exit 2; }
+             "cargar apertura asiento | plan clientes-fe|ordenes FECHA | cargar ordenes muestra|todos | cargar clientes-fe muestra|todos | marcas muestra|todos (último paso) | cuentas plan|aplicar (extraer: clientes, proveedores, cxc, cxp, articulos," \
+             "apertura u ordenes; cargar Q: clientes, proveedores, cxc, cxp o articulos)" >&2; exit 2; }
 for a in "$@"; do  # sin caracteres de control ni nada fuera de letras, dígitos y guiones
   case "$a" in ""|*[!A-Za-z0-9-]*) uso ;; esac
 done
@@ -46,7 +46,7 @@ case "${1:-} $#" in
   "estado 1")
     exec /bin/sh qbo/vacio.sh qbo/qbo_sandbox.py estado ;;
   "extraer 2")
-    case "$2" in clientes|proveedores|cxc|cxp|articulos|apertura) ;; *) uso ;; esac
+    case "$2" in clientes|proveedores|cxc|cxp|articulos|apertura|ordenes) ;; *) uso ;; esac
     exec $PY qbo/extraer.py --que "$2" ;;
   "plan 5")
     [ "$2" = saldos ] || uso
@@ -75,6 +75,10 @@ case "${1:-} $#" in
       fecha "$3"
       exec $PY qbo/clientes_fe.py plan --entrada "$HOME/.qsp-qbo/clientes/arranque.csv" --copia-esperada "$3"
     fi
+    if [ "$2" = ordenes ]; then
+      fecha "$3"
+      exec $PY qbo/ordenes.py plan --entrada "$HOME/.qsp-qbo/ordenes/arranque.csv" --copia-esperada "$3"
+    fi
     [ "$2" = proveedores ] || uso
     fecha "$3"
     exec $PY qbo/proveedores.py plan --entrada "$HOME/.qsp-qbo/proveedores/arranque.csv" --copia-esperada "$3" ;;
@@ -84,6 +88,8 @@ case "${1:-} $#" in
         exec /bin/sh qbo/vacio.sh "qbo/$2.py" "$3" ;;
       "cxc muestra"|"cxc todos"|"cxp muestra"|"cxp todos")
         exec /bin/sh qbo/vacio.sh qbo/saldos.py "$2-$3" ;;
+      "ordenes muestra"|"ordenes todos")
+        exec /bin/sh qbo/vacio.sh qbo/ordenes.py "$3" ;;
       "clientes-fe muestra"|"clientes-fe todos")
         exec /bin/sh qbo/vacio.sh qbo/clientes_fe.py "$3" ;;
       "apertura asiento")
