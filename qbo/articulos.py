@@ -300,14 +300,23 @@ def modo_carga(args):
             dj.flush()
             try:
                 creado = item_de(publicar(cfg, url, cuerpo, qs, cc))
-            except qs.ErrorQBO as e:
+            except (qs.ErrorQBO, SinItem) as e:
                 errores += 1
-                print(f"  {a['sage_id']} ({cuerpo['Type']}): ERROR de la API: {error(e)}")
-                continue
-            except SinItem as e:
-                errores += 1
-                print(f"  {a['sage_id']} ({cuerpo['Type']}): ERROR de la API (respuesta sin Item): {e}")
-                continue
+                txt = error(e) if isinstance(e, qs.ErrorQBO) else f"respuesta sin Item: {e}"
+                # Lección del 18 dic: tras una respuesta dudosa QBO pudo haberlo creado (y hasta dos veces).
+                # Se busca por nombre antes de seguir; nunca se reenvía a ciegas.
+                try:
+                    q = "select * from Item where Name = '" + a["sage_id"].replace("'", "\\'") + "'"
+                    hallados = qs.api_get(cfg, cc._url(realm, "query", query=q)).get("QueryResponse", {}).get("Item", [])
+                except qs.ErrorQBO:
+                    hallados = []
+                if len(hallados) == 1:
+                    creado = hallados[0]
+                    print(f"  {a['sage_id']}: ERROR de la API ({txt}), pero QBO sí lo creó (Item {creado['Id']}); se adopta")
+                else:
+                    print(f"  {a['sage_id']} ({cuerpo['Type']}): ERROR de la API: {txt}"
+                          + (f" · hay {len(hallados)} con ese nombre: revisar a mano" if hallados else ""))
+                    continue
             dj.write(json.dumps({"sage_id": a["sage_id"], "requestid": rid, "qbo_id": creado["Id"]}) + "\n")
             dj.flush()
             hechos.append((a, cuerpo, creado["Id"]))
@@ -326,6 +335,13 @@ def modo_carga(args):
     except qs.ErrorQBO as e:
         print("ERROR al releer: " + error(e), file=sys.stderr)
         return 1
+    nombres = {}
+    for r in actuales.values():
+        nombres.setdefault(r["Name"].casefold(), []).append(r["Id"])
+    repetidos = {k: v for k, v in nombres.items() if len(v) > 1}
+    if repetidos:
+        malos += len(repetidos)
+        print(f"  NOMBRES REPETIDOS en QBO: {len(repetidos)} (Ids {', '.join('/'.join(v) for v in repetidos.values())})")
     valor_plan = sum((Decimal(a["valor_qbo"]) for a in arts if not any(p.startswith("bloqueo") for p in a["problemas"])),
                      Decimal("0"))
     valor_qbo = Decimal("0")
