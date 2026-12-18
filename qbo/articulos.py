@@ -36,6 +36,7 @@ from saldos import error, leer_todo, publicar  # noqa: E402
 
 CARPETA = Path.home() / ".qsp-qbo" / "articulos"
 TIPO = {"1": "Inventory", "7": "Service", "2": "NonInventory"}
+CUENTA_VENTA_POR_DEFECTO = "40000"
 MAX_NOMBRE, MAX_DESC = 100, 4000
 C2, C4 = Decimal("0.01"), Decimal("0.0001")
 
@@ -70,7 +71,9 @@ def articulo(f, corte):
     if precio is not None and precio > 0:
         cuerpo["UnitPrice"] = float(precio)
     if not cuerpo["IncomeAccountRef"]:
-        prob.append("bloqueo_sin_cuenta_de_venta")
+        # Sage permite artículos sin cuenta de venta; QBO la exige. Se usa la de ventas general y se reporta.
+        cuerpo["IncomeAccountRef"] = CUENTA_VENTA_POR_DEFECTO
+        prob.append("sin_cuenta_de_venta_usa_40000")
     cant = num(f.get("cantidad_corte")) or Decimal("0")
     valor = num(f.get("valor_corte")) or Decimal("0")
     costo = (valor / cant).quantize(C4) if cant else (num(f.get("costo_ultimo")) or Decimal("0")).quantize(C4)
