@@ -30,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from clientes import (MAX, correos, diferencias, escribir_privado, fuera_del_repo, limpio,  # noqa: E402
-                      nombres_ocupados, revisar_manifiesto, ruc_util, sin_datos)
+                      nombres_ocupados, publicar, revisar_manifiesto, ruc_util, sin_datos)
 
 CARPETA = Path.home() / ".qsp-qbo" / "proveedores"
 ALTERNO = " (Proveedor)"
@@ -184,12 +184,6 @@ def modo_carga(args):
         return getattr(e, "exit_code", 2)
 
     diario = escribir_privado(CARPETA / f"diario-sandbox-{realm}-{huella}.jsonl", "", "a")
-    p6_antes = False
-    for linea in diario.read_text(encoding="utf-8").splitlines():
-        try:
-            p6_antes = p6_antes or json.loads(linea).get("p6") is True
-        except ValueError:
-            pass
     # Proveedores que este script ya creó aquí con otro plan (diarios de otras huellas), para adoptarlos en vez
     # de chocar por nombre: los 10 de muestra del 17 dic se crearon sin marca porque Vendor no guarda Notes.
     previos = {}
@@ -203,7 +197,7 @@ def modo_carga(args):
                 continue
             if d.get("qbo_id") and d.get("sage_id"):
                 previos[d["qbo_id"]] = d["sage_id"]
-    hechos, errores, malos, ya, alternos, adoptados, p6 = [], 0, 0, 0, 0, 0, None
+    hechos, errores, malos, ya, alternos, adoptados = [], 0, 0, 0, 0, 0
     with open(diario, "a", encoding="utf-8") as dj:
         for i, p in enumerate(lote):
             sid = p["sage_id"]
@@ -222,7 +216,9 @@ def modo_carga(args):
                 if ent == "Vendor" and (r.get("AcctNum") or "") == marca:
                     decidido = ("ya", r)
                     break
-                if ent == "Vendor" and previos.get(r["Id"]) == sid and not (r.get("AcctNum") or "").startswith("MIG "):
+                if ent == "Vendor" and previos.get(r["Id"]) == sid and not (r.get("AcctNum") or "").strip():
+                    # Solo se adopta con AcctNum vacío: uno con otro número de cuenta pudo ponerlo una persona
+                    # y no se sobrescribe (H3 de Astra, 19 dic).
                     decidido = ("adoptar", r)
                     break
                 if ent == "Vendor":  # otro proveedor ajeno con ese nombre: no se toca ni se esquiva
@@ -264,33 +260,29 @@ def modo_carga(args):
             dj.write(json.dumps({"sage_id": sid, "requestid": rid, "nombre_alterno": decidido == p["alterno"],
                                  "va": True}) + "\n")
             dj.flush()
+            creado = None
             try:
-                creado = cc.api_post(cfg, url, cuerpo)["Vendor"]
+                creado = publicar(cfg, url, cuerpo, qs, cc).get("Vendor")
             except qs.ErrorQBO as e:
-                errores += 1
-                print(f"  {i + 1:3} ERROR de la API: {sin_datos(e)}")
-                continue
+                print(f"  {i + 1:3} respuesta de error ({sin_datos(e)}); se busca por nombre y marca")
+            if not creado or "Id" not in creado:
+                # Respuesta dudosa (error o 200 sin Vendor): QBO pudo crearlo. Se busca, nunca se reenvía.
+                try:
+                    nq = cuerpo["DisplayName"].replace("\\", "\\\\").replace("'", "\\'")
+                    hay = qs.api_get(cfg, cc._url(realm, "query", query=f"select * from Vendor where DisplayName = '{nq}'"
+                                     " and Active in (true, false)")).get("QueryResponse", {}).get("Vendor", [])
+                except qs.ErrorQBO:
+                    hay = None
+                hay = [r for r in (hay or []) if (r.get("AcctNum") or "") == marca]
+                if len(hay) != 1:
+                    errores += 1
+                    print(f"  {i + 1:3} ERROR: no quedó creado (o no se pudo comprobar)")
+                    continue
+                creado = hay[0]
             dj.write(json.dumps({"sage_id": sid, "requestid": rid, "qbo_id": creado["Id"]}) + "\n")
             dj.flush()
             hechos.append((cuerpo, creado["Id"]))
-            if p6 is None:
-                try:
-                    otra = cc.api_post(cfg, url, cuerpo)["Vendor"]
-                    nq = cuerpo["DisplayName"].replace("'", "\\'")
-                    q = f"select Id from Vendor where DisplayName = '{nq}'"
-                    n = len(qs.api_get(cfg, cc._url(realm, "query", query=q)).get("QueryResponse", {}).get("Vendor", []))
-                    p6 = otra["Id"] == creado["Id"] and n == 1
-                    print(f"  P6 idempotencia con requestid: {'OK' if p6 else 'FALLA'} (Id {creado['Id']} y {otra['Id']}, {n})")
-                except qs.ErrorQBO as e:
-                    p6 = False
-                    print(f"  P6 idempotencia con requestid: FALLA, error de la API: {sin_datos(e)}")
-                malos += 0 if p6 else 1
-                dj.write(json.dumps({"p6": p6, "sage_id": sid}) + "\n")
-                dj.flush()
 
-    if p6 is None and hechos and not p6_antes:
-        malos += 1
-        print("  P6 sin verificar: no hay en el diario una repetición con requestid que haya salido bien")
     actuales = {r["Id"]: r for ent, r in nombres_ocupados(cfg, realm, qs, cc).values() if ent == "Vendor"}
     for cuerpo, vid in hechos:
         real = actuales.get(vid) or qs.api_get(cfg, cc._url(realm, f"vendor/{vid}"))["Vendor"]

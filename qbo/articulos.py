@@ -24,6 +24,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import sys
 import uuid
 from datetime import date
@@ -209,6 +210,10 @@ def diferencias(c, r):
     for k in ("IncomeAccountRef", "AssetAccountRef", "ExpenseAccountRef"):
         if k in c and (r.get(k) or {}).get("value") != c[k]["value"]:
             d.append(k)
+    if "InvStartDate" in c and r.get("InvStartDate") != c["InvStartDate"]:
+        d.append("InvStartDate")
+    if r.get("Active") is not True:  # todo lo que se carga entra activo
+        d.append("Active")
     return d
 
 
@@ -232,8 +237,8 @@ def modo_carga(args):
         if realm != cfg["realm_esperado"]:
             print("ERROR: los tokens no son de la empresa de pruebas. No se hace nada.", file=sys.stderr)
             return 2
-        if args.modo == "todos" and realm == qs.SANDBOX_REALM_ID:
-            print("ERROR: 'todos' no va en b028 (lo usan otras pruebas). Usa qbo/vacio.sh.", file=sys.stderr)
+        if realm == qs.SANDBOX_REALM_ID:
+            print("ERROR: no va en b028 (lo usan otras pruebas). Usa qbo/vacio.sh.", file=sys.stderr)
             return 2
         prefs = qs.api_get(cfg, cc._url(realm, "preferences"))["Preferences"]
         if (prefs.get("ProductAndServicesPrefs") or {}).get("QuantityOnHand") is not True:
@@ -241,25 +246,46 @@ def modo_carga(args):
                   "Llevar cantidad disponible). Actívalo y repite.", file=sys.stderr)
             return 2
         cuentas = cc.ids_por_numero(cc.cuentas_actuales(cfg, realm))
-        items = {r["Name"].casefold(): r for r in leer_todo(cfg, realm, qs, cc, "Item", "where Active in (true, false)")}
+        por_nombre = {}
+        for r in leer_todo(cfg, realm, qs, cc, "Item", "where Active in (true, false)"):
+            por_nombre.setdefault(r["Name"].casefold(), []).append(r)
     except qs.ErrorQBO as e:
         print("ERROR: " + error(e), file=sys.stderr)
         return getattr(e, "exit_code", 2)
 
-    propios, enviados = {}, set()
-    for d in CARPETA.glob(f"diario-sandbox-{realm}-*.jsonl"):
+    # Estado de cada artículo según los diarios (auditoría del 19 dic, B1 de Fable, Astra y Gemini): nunca se
+    # reenvía un alta que pudo haber llegado. «va» sin «qbo_id» ni «rechazado» después = DUDOSO: solo se
+    # reconoce leyendo (un único Item con ese nombre e iguales campos al plan); si no, se para para revisión.
+    propios, estado = {}, {}
+    for d in sorted(CARPETA.glob(f"diario-sandbox-{realm}-*.jsonl")):
         for linea in d.read_text(encoding="utf-8").splitlines():
             try:
                 x = json.loads(linea)
             except ValueError:
                 continue
-            if x.get("qbo_id") and x.get("sage_id"):
-                propios[x["qbo_id"]] = x["sage_id"]
-            if x.get("va") and x.get("sage_id") and x.get("requestid"):
-                enviados.add((x["sage_id"], x["requestid"]))
+            sid = x.get("sage_id")
+            if not sid:
+                continue
+            if x.get("qbo_id"):
+                propios[x["qbo_id"]] = sid
+                estado[sid] = "hecho"
+            elif x.get("va"):
+                estado[sid] = "va"
+            elif x.get("rechazado"):
+                estado[sid] = "rechazado"
     diario = escribir_privado(CARPETA / f"diario-sandbox-{realm}-{huella}.jsonl", "", "a")
-    hechos, ya, malos, errores, p6 = [], 0, 0, 0, None
+    hechos, ya, malos, errores, revisar = [], 0, 0, 0, 0
+
+    def buscar(nombre):
+        q = "select * from Item where Name = '" + nombre.replace("\\", "\\\\").replace("'", "\\'") + "'"
+        return qs.api_get(cfg, cc._url(realm, "query", query=q)).get("QueryResponse", {}).get("Item", [])
+
     with open(diario, "a", encoding="utf-8") as dj:
+        def anota(**x):
+            dj.write(json.dumps(x) + "\n")
+            dj.flush()
+            os.fsync(dj.fileno())
+
         for i, a in enumerate(arts):
             if i and i % 200 == 0:
                 print(f"  ... {i} de {len(arts)}", flush=True)
@@ -271,64 +297,55 @@ def modo_carga(args):
                 malos += 1
                 print(f"  {a['sage_id']}: faltan en QBO las cuentas {', '.join(sorted(set(faltan)))}")
                 continue
-            previo = items.get(a["sage_id"].casefold())
-            rid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"qsp-mig-item/{huella}/{a['sage_id']}"))
-            url = cc._url(realm, "item", requestid=rid)
-            if previo and previo["Id"] not in propios and (a["sage_id"], rid) in enviados:
-                # Corrida cortada: se mandó con este requestid y no quedó el Id. Repetir el mismo requestid
-                # devuelve el artículo que QBO creó entonces; si es el mismo Id, es nuestro.
-                try:
-                    otra = item_de(publicar(cfg, url, cuerpo, qs, cc))
-                except (qs.ErrorQBO, SinItem) as e:
-                    otra = None
-                    print(f"  {a['sage_id']}: no se pudo comprobar el requestid anterior: {error(e) if isinstance(e, qs.ErrorQBO) else e}")
-                if otra and otra["Id"] == previo["Id"]:
+            previos = por_nombre.get(a["sage_id"].casefold(), [])
+            if len(previos) > 1:
+                malos += 1
+                print(f"  {a['sage_id']}: hay {len(previos)} artículos con ese nombre en QBO; revisar a mano")
+                continue
+            previo = previos[0] if previos else None
+            if previo and previo["Id"] not in propios and estado.get(a["sage_id"]) == "va":
+                # Corrida cortada tras enviar: se reconoce leyendo, nunca reenviando.
+                if not diferencias(cuerpo, previo):
                     propios[previo["Id"]] = a["sage_id"]
-                    dj.write(json.dumps({"sage_id": a["sage_id"], "requestid": rid, "qbo_id": previo["Id"],
-                                         "reconocido_por_requestid": True}) + "\n")
-                    dj.flush()
-                    print(f"  {a['sage_id']}: reconocido por su requestid (Item {previo['Id']})")
+                    anota(sage_id=a["sage_id"], qbo_id=previo["Id"], reconocido_por_lectura=True)
+                    print(f"  {a['sage_id']}: reconocido leyendo (Item {previo['Id']}, campos iguales al plan)")
             if previo:
                 if propios.get(previo["Id"]) == a["sage_id"]:
                     ya += 1
                     hechos.append((a, cuerpo, previo["Id"]))
                 else:
                     malos += 1
-                    print(f"  {a['sage_id']}: ya hay un artículo ajeno con ese nombre (Id {previo['Id']}); no se toca")
+                    print(f"  {a['sage_id']}: ya hay un artículo con ese nombre que no es de este diario o no coincide "
+                          f"con el plan (Id {previo['Id']}); no se toca")
                 continue
-            dj.write(json.dumps({"sage_id": a["sage_id"], "requestid": rid, "va": True}) + "\n")
-            dj.flush()
+            if estado.get(a["sage_id"]) == "va":
+                # Se envió antes, no quedó Id y no aparece por nombre: QBO pudo crearlo y no verse aún. No se reenvía.
+                revisar += 1
+                print(f"  {a['sage_id']}: se envió en una corrida anterior sin respuesta clara y no aparece; revisar a mano")
+                continue
+            rid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"qsp-mig-item/{huella}/{a['sage_id']}"))
+            anota(sage_id=a["sage_id"], requestid=rid, va=True)
             try:
-                creado = item_de(publicar(cfg, url, cuerpo, qs, cc))
+                creado = item_de(publicar(cfg, cc._url(realm, "item", requestid=rid), cuerpo, qs, cc))
             except (qs.ErrorQBO, SinItem) as e:
                 errores += 1
                 txt = error(e) if isinstance(e, qs.ErrorQBO) else f"respuesta sin Item: {e}"
-                # Lección del 18 dic: tras una respuesta dudosa QBO pudo haberlo creado (y hasta dos veces).
-                # Se busca por nombre antes de seguir; nunca se reenvía a ciegas.
                 try:
-                    q = "select * from Item where Name = '" + a["sage_id"].replace("'", "\\'") + "'"
-                    hallados = qs.api_get(cfg, cc._url(realm, "query", query=q)).get("QueryResponse", {}).get("Item", [])
+                    hallados = buscar(a["sage_id"])
                 except qs.ErrorQBO:
-                    hallados = []
-                if len(hallados) == 1:
+                    hallados = None
+                if hallados is not None and len(hallados) == 1 and not diferencias(cuerpo, hallados[0]):
                     creado = hallados[0]
+                    errores -= 1
                     print(f"  {a['sage_id']}: ERROR de la API ({txt}), pero QBO sí lo creó (Item {creado['Id']}); se adopta")
                 else:
+                    if hallados == [] and getattr(e, "status", None) == 400:
+                        anota(sage_id=a["sage_id"], requestid=rid, rechazado=True)  # rechazo claro: se puede repetir
                     print(f"  {a['sage_id']} ({cuerpo['Type']}): ERROR de la API: {txt}"
                           + (f" · hay {len(hallados)} con ese nombre: revisar a mano" if hallados else ""))
                     continue
-            dj.write(json.dumps({"sage_id": a["sage_id"], "requestid": rid, "qbo_id": creado["Id"]}) + "\n")
-            dj.flush()
+            anota(sage_id=a["sage_id"], requestid=rid, qbo_id=creado["Id"])
             hechos.append((a, cuerpo, creado["Id"]))
-            if p6 is None:
-                try:
-                    otra = item_de(publicar(cfg, url, cuerpo, qs, cc))
-                    p6 = otra["Id"] == creado["Id"]
-                    print(f"  P6 idempotencia con requestid: {'OK' if p6 else 'FALLA'} (Item {creado['Id']} y {otra['Id']})")
-                except (qs.ErrorQBO, SinItem) as e:
-                    p6 = False
-                    print(f"  P6 idempotencia con requestid: FALLA, error de la API: {error(e)}")
-                malos += 0 if p6 else 1
 
     try:
         actuales = {r["Id"]: r for r in leer_todo(cfg, realm, qs, cc, "Item", "where Active in (true, false)")}
@@ -357,11 +374,21 @@ def modo_carga(args):
             print(f"  {a['sage_id']}: QBO guardó distinto {', '.join(dif)}")
         if r.get("Type") == "Inventory":
             valor_qbo += (Decimal(str(r.get("QtyOnHand") or 0)) * Decimal(str(r.get("PurchaseCost") or 0))).quantize(C2)
+    # H5 de Astra: el valor por artículo no basta; se muestra el saldo de la(s) cuenta(s) de inventario en QBO.
+    try:
+        usadas = {(r.get("AssetAccountRef") or {}).get("value") for r in actuales.values() if r.get("Type") == "Inventory"}
+        saldos_inv = {c.get("AcctNum") or c["Id"]: Decimal(str(c.get("CurrentBalance") or 0))
+                      for c in cc.cuentas_actuales(cfg, realm) if c["Id"] in usadas}
+        print("  Saldo en QBO de las cuentas de inventario: "
+              + ", ".join(f"{k} {v}" for k, v in sorted(saldos_inv.items())))
+    except qs.ErrorQBO as e:
+        malos += 1
+        print("  No se pudo leer el saldo de las cuentas de inventario: " + error(e))
     print(f"Sandbox · artículos · plan {huella} · lote {len(arts)} · creados {len(hechos) - ya} · ya estaban {ya} · "
-          f"con problema {malos} · errores de la API {errores}")
+          f"con problema {malos} · errores de la API {errores} · a revisar a mano {revisar}")
     print(f"  Valor del inventario (cantidad × costo): plan {valor_plan} · en QBO {valor_qbo} · diferencia "
           f"{valor_plan - valor_qbo}. Revisar también el balance (cuenta de inventario) en QBO. Diario: {diario}")
-    return 0 if not (malos or errores) else 1
+    return 0 if not (malos or errores or revisar) else 1
 
 
 def main():

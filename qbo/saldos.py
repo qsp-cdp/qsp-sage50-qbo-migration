@@ -17,9 +17,9 @@ oficial la fuente de saldos pasa por Fable, Astra y Gemini.
         vienen y se resumen para que Isaac y el contador decidan. Imprime solo conteos y sumas.
 
     python3 qbo/saldos.py cxc-muestra|cxc-todos|cxp-muestra|cxp-todos [--plan PLAN.json] [--n 20]
-        Solo sandbox (nunca b028 para «todos»). Ubica a cada cliente o proveedor por su marca «MIG <huella>
-        <IdSage>» en las notas (la de cualquier plan), crea el documento con requestid (idempotente, P6),
-        lo relee y compara total y saldo. Repetir no duplica: lo que ya tiene la marca del plan cuenta como hecho.
+        Solo sandbox (nunca b028). Ubica a cada cliente o proveedor por su marca «MIG <huella> <IdSage>»
+        en las notas (la de cualquier plan) y crea el documento; ante una respuesta dudosa lo busca por número
+        y marca, nunca reenvía. Lo relee y compara total, saldo, número, fecha y contraparte. Repetir no duplica: lo que ya tiene la marca del plan cuenta como hecho.
 
 Plan y diario llevan datos de clientes y proveedores: van fuera del repo (~/.qsp-qbo/cxc/ y ~/.qsp-qbo/cxp/).
 Exit codes: 0 = OK · 1 = bloqueos, diferencias o errores de la API · 2 = error de uso o de entorno.
@@ -31,14 +31,13 @@ import hashlib
 import json
 import re
 import sys
-import time
 import uuid
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clientes import escribir_privado, fuera_del_repo, revisar_manifiesto, sin_datos  # noqa: E402
+from clientes import escribir_privado, fuera_del_repo, publicar, revisar_manifiesto, sin_datos  # noqa: E402
 
 BASE = Path.home() / ".qsp-qbo"
 TIPOS = {  # monto > 0, monto < 0 → entidad de QBO
@@ -50,8 +49,6 @@ ANTIGUO = date(2023, 1, 1)    # documentos anteriores: se resumen aparte
 MAX_DOC = 21                  # largo máximo de DocNumber en QBO
 ITEM_SALDO = "SALDO INICIAL MIGRACION"
 MARCA = re.compile(r"^MIG [0-9a-f]{12} (.+)$")
-PAUSA_S = 0.2              # entre escrituras: el límite de Intuit es ~500 peticiones por minuto
-ESPERAS_429 = (5, 15, 45)  # reintentos ante HTTP 429 (mismo patrón que limpiar_empresa.py)
 
 
 def error(e):
@@ -258,19 +255,6 @@ def preparar_ventas(cfg, realm, qs, cc):
     return "ajustadas"
 
 
-def publicar(cfg, url, cuerpo, qs, cc):
-    """POST con pausa y reintento ante HTTP 429. El requestid hace que reintentar no duplique."""
-    for espera in ESPERAS_429 + (None,):
-        time.sleep(PAUSA_S)
-        try:
-            return cc.api_post(cfg, url, cuerpo)
-        except qs.ErrorQBO as e:
-            if getattr(e, "status", None) != 429 or espera is None:
-                raise
-            print(f"  HTTP 429: espero {espera} s", flush=True)
-            time.sleep(espera)
-
-
 def cuerpo_doc(que, d, contraparte, cuenta, item):
     importe = float(abs(Decimal(d["monto"])))
     desc = f"Saldo inicial migrado de Sage, documento {d['documento'] or '(sin número)'}"
@@ -311,8 +295,8 @@ def modo_carga(args):
         if realm != cfg["realm_esperado"]:
             print("ERROR: los tokens no son de la empresa de pruebas. No se hace nada.", file=sys.stderr)
             return 2
-        if alcance == "todos" and realm == qs.SANDBOX_REALM_ID:
-            print("ERROR: 'todos' no va en b028 (lo usan otras pruebas). Usa qbo/vacio.sh.", file=sys.stderr)
+        if realm == qs.SANDBOX_REALM_ID:
+            print("ERROR: no va en b028 (lo usan otras pruebas). Usa qbo/vacio.sh.", file=sys.stderr)
             return 2
         cuenta = cuenta_saldo_inicial(cfg, realm, qs, cc)
         if que == "cxc":
@@ -338,7 +322,7 @@ def modo_carga(args):
         return getattr(e, "exit_code", 2)
 
     diario = escribir_privado(BASE / que / f"diario-sandbox-{realm}-{huella}.jsonl", "", "a")
-    hechos, ya, malos, errores, sin_contra, p6 = [], 0, 0, 0, [], None
+    hechos, ya, malos, errores, sin_contra = [], 0, 0, 0, []
     with open(diario, "a", encoding="utf-8") as dj:
         for i, d in enumerate(docs):
             if i and i % 200 == 0:
@@ -365,26 +349,29 @@ def modo_carga(args):
             cuerpo = cuerpo_doc(que, d, cid, cuenta, item)
             dj.write(json.dumps({"fila": d["fila"], "requestid": rid, "va": True}) + "\n")
             dj.flush()
+            creado = None
             try:
-                creado = publicar(cfg, url, cuerpo, qs, cc)[ent]
+                creado = publicar(cfg, url, cuerpo, qs, cc).get(ent)
             except qs.ErrorQBO as e:
-                errores += 1
-                print(f"  fila {d['fila']} ({ent}): ERROR de la API: {error(e)}")
-                continue
+                print(f"  fila {d['fila']} ({ent}): respuesta de error ({error(e)}); se busca por número y marca")
+            if not creado or "Id" not in creado:
+                # Respuesta dudosa: QBO pudo crearlo. Se busca por DocNumber y marca; nunca se reenvía.
+                # Si la consulta falla no se da por «no existe»: cuenta como error y la próxima corrida lo reconoce.
+                try:
+                    hay = qs.api_get(cfg, cc._url(realm, "query", query=f"select * from {ent} where DocNumber = "
+                                     f"'{d['numero']}'")).get("QueryResponse", {}).get(ent, [])
+                    hay = [r for r in hay if (r.get("PrivateNote") or "").splitlines()[:1] == [d["marca"]]]
+                except qs.ErrorQBO:
+                    hay = None
+                if hay is None or len(hay) != 1:
+                    errores += 1
+                    print(f"  fila {d['fila']} ({ent}): ERROR, no quedó creado o no se pudo comprobar "
+                          f"({'consulta fallida' if hay is None else len(hay)}); no se reenvía")
+                    continue
+                creado = hay[0]
             dj.write(json.dumps({"fila": d["fila"], "requestid": rid, "qbo_id": creado["Id"], "ent": ent}) + "\n")
             dj.flush()
             hechos.append((d, creado["Id"]))
-            if p6 is None:
-                try:
-                    otra = publicar(cfg, url, cuerpo, qs, cc)[ent]
-                    p6 = otra["Id"] == creado["Id"]
-                    print(f"  P6 idempotencia con requestid: {'OK' if p6 else 'FALLA'} ({ent} {creado['Id']} y {otra['Id']})")
-                except qs.ErrorQBO as e:
-                    p6 = False
-                    print(f"  P6 idempotencia con requestid: FALLA, error de la API: {error(e)}")
-                malos += 0 if p6 else 1
-                dj.write(json.dumps({"p6": p6, "fila": d["fila"]}) + "\n")
-                dj.flush()
 
     # Verificación: releer y comparar total y saldo pendiente de cada documento.
     try:
@@ -405,12 +392,17 @@ def modo_carga(args):
             continue
         total = Decimal(str(r.get("TotalAmt", "0"))).quantize(Decimal("0.01"))
         saldo = r.get("Balance")
-        if (total != esperado or (saldo is not None and Decimal(str(saldo)).quantize(Decimal("0.01")) != esperado)
-                or r.get("DocNumber") != d["numero"]):
+        ref = (r.get("CustomerRef") if que == "cxc" else r.get("VendorRef")) or {}
+        fallas = [n for n, mal in (
+            ("total", total != esperado),
+            ("saldo", saldo is None or Decimal(str(saldo)).quantize(Decimal("0.01")) != esperado),
+            ("número", r.get("DocNumber") != d["numero"]),
+            ("fecha", r.get("TxnDate") != d["fecha"]),
+            ("contraparte", ref.get("value") != contrapartes.get(d["sage_id"]))) if mal]
+        if fallas:
             malos += 1
-            otro_num = " y otro número" if r.get("DocNumber") != d["numero"] else ""
-            print(f"  fila {d['fila']}: {d['entidad']} {qid} quedó con total {total} y saldo {saldo}{otro_num} "
-                  f"(esperado {esperado})")
+            print(f"  fila {d['fila']}: {d['entidad']} {qid} no coincide en {', '.join(fallas)} "
+                  f"(total {total}, saldo {saldo}, esperado {esperado})")
             continue
         cargado += Decimal(d["monto"])
     plan_total = sum((Decimal(d["monto"]) for d in docs), Decimal("0"))

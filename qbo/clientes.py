@@ -31,6 +31,7 @@ import json
 import os
 import re
 import sys
+import time
 import unicodedata
 import uuid
 from pathlib import Path
@@ -42,6 +43,24 @@ CORREO = re.compile(r"^[A-Za-z0-9._%+'\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")  # s
 UBICACION = re.compile(r"^\d{1,2}-\d{1,2}-\d{1,2}$")  # provincia-distrito-corregimiento
 MAX = {"DisplayName": 500, "CompanyName": 100, "correo": 100, "telefono": 30, "Line": 500, "City": 255,
        "PostalCode": 30, "Notes": 2000}
+
+
+PAUSA_S = 0.2              # entre escrituras: el límite de Intuit es ~500 peticiones por minuto
+ESPERAS_429 = (5, 15, 45)  # reintentos ante HTTP 429 (mismo patrón que limpiar_empresa.py)
+
+
+def publicar(cfg, url, cuerpo, qs, cc):
+    """POST con pausa y reintento ante HTTP 429 (QBO rechazó la petición: no la procesó).
+    Ante cualquier otra respuesta dudosa el que llama busca el registro; nunca reenvía."""
+    for espera in ESPERAS_429 + (None,):
+        time.sleep(PAUSA_S)
+        try:
+            return cc.api_post(cfg, url, cuerpo)
+        except qs.ErrorQBO as e:
+            if getattr(e, "status", None) != 429 or espera is None:
+                raise
+            print(f"  HTTP 429: espero {espera} s", flush=True)
+            time.sleep(espera)
 
 
 def limpio(v):
@@ -377,13 +396,7 @@ def modo_muestra(args):
         return getattr(e, "exit_code", 2)
 
     diario = escribir_privado(CARPETA / f"diario-sandbox-{realm}-{huella}.jsonl", "", "a")  # uno por empresa
-    hechos, errores, malos, ya, p6 = [], 0, 0, 0, None
-    p6_antes = False
-    for linea in diario.read_text(encoding="utf-8").splitlines():
-        try:
-            p6_antes = p6_antes or json.loads(linea).get("p6") is True
-        except ValueError:  # última línea cortada por una interrupción: se ignora
-            pass
+    hechos, errores, malos, ya = [], 0, 0, 0
     with open(diario, "a", encoding="utf-8") as dj:
         for i, c in enumerate(muestra):
             if i and i % 200 == 0:
@@ -409,34 +422,29 @@ def modo_muestra(args):
             url = cc._url(realm, "customer", requestid=rid)
             dj.write(json.dumps({"sage_id": sid, "requestid": rid, "va": True}) + "\n")
             dj.flush()
+            creado = None
             try:
-                creado = cc.api_post(cfg, url, cuerpo)["Customer"]
+                creado = publicar(cfg, url, cuerpo, qs, cc).get("Customer")
             except qs.ErrorQBO as e:
-                errores += 1
-                print(f"  {i + 1:3} ERROR de la API: {sin_datos(e)}")
-                continue
+                print(f"  {i + 1:3} respuesta de error ({sin_datos(e)}); se busca por nombre y marca")
+            if not creado or "Id" not in creado:
+                # Respuesta dudosa (error o 200 sin Customer): QBO pudo crearlo. Se busca, nunca se reenvía.
+                try:
+                    nq = cuerpo["DisplayName"].replace("\\", "\\\\").replace("'", "\\'")
+                    hay = qs.api_get(cfg, cc._url(realm, "query", query=f"select * from Customer where DisplayName = '{nq}'"
+                                     " and Active in (true, false)")).get("QueryResponse", {}).get("Customer", [])
+                except qs.ErrorQBO:
+                    hay = None
+                hay = [r for r in (hay or []) if f"MIG {huella} {sid}" in (r.get("Notes") or "").splitlines()]
+                if len(hay) != 1:
+                    errores += 1
+                    print(f"  {i + 1:3} ERROR: no quedó creado (o no se pudo comprobar)")
+                    continue
+                creado = hay[0]
             dj.write(json.dumps({"sage_id": sid, "requestid": rid, "qbo_id": creado["Id"]}) + "\n")
             dj.flush()
             hechos.append((c, creado["Id"]))
-            if p6 is None:  # P6 en el primer cliente que se crea en esta corrida: mismo requestid otra vez
-                try:
-                    otra = cc.api_post(cfg, url, cuerpo)["Customer"]
-                    nombre_q = cuerpo["DisplayName"].replace("'", "\\'")
-                    q = f"select Id from Customer where DisplayName = '{nombre_q}'"
-                    n = len(qs.api_get(cfg, cc._url(realm, "query", query=q)).get("QueryResponse", {}).get("Customer", []))
-                    p6 = otra["Id"] == creado["Id"] and n == 1
-                    print(f"  P6 idempotencia con requestid: {'OK' if p6 else 'FALLA'} "
-                          f"(Id {creado['Id']} y {otra['Id']}, {n} con ese nombre)")
-                except qs.ErrorQBO as e:
-                    p6 = False
-                    print(f"  P6 idempotencia con requestid: FALLA, error de la API: {sin_datos(e)}")
-                malos += 0 if p6 else 1
-                dj.write(json.dumps({"p6": p6, "sage_id": sid}) + "\n")
-                dj.flush()
 
-    if p6 is None and hechos and not p6_antes:
-        malos += 1
-        print("  P6 sin verificar: no hay en el diario una repetición con requestid que haya salido bien")
     actuales = {r["Id"]: r for ent, r in nombres_ocupados(cfg, realm, qs, cc).values() if ent == "Customer"}
     for c, cid in hechos:
         dif = diferencias(c["cuerpo"], actuales.get(cid) or leer_cliente(cfg, realm, qs, cc, cid), True)
