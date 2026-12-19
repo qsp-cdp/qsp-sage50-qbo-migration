@@ -50,7 +50,7 @@ M = {
     "11500": (OCA, "AllowanceForBadDebts", "Reserva para Cuentas Malas", "Saldo sin movimiento desde 2019: confirmar con el contador."),
     "12000": (OCA, "Inventory", "Inventario", "Usar la cuenta Inventory Asset de QBO. Su saldo debe nacer de las cantidades y costos de los artículos, no de un asiento (decisión 3)."),
     "13000": (OCA, "OtherCurrentAssets", "Adelanto a Compras", ""),
-    "14000": (OCA, "PrepaidExpenses", None, ""),
+    "14000": (OCA, "PrepaidExpenses", "Gastos Pagados por Adelantado", ""),
     "14100": (OCA, "OtherCurrentAssets", "Provisión para Compra de Vehículo", ""),
     "14700": (OCA, "OtherCurrentAssets", None, ""),
     "14701": (B, "Checking", "PayPal", "En Sage es tipo CxC; en QBO va como Bank para conciliarla."),
@@ -95,7 +95,7 @@ M = {
     "20100": (LTL, "NotesPayable", "Préstamos por Pagar", ""),
     "20101": (LTL, "NotesPayable", "Préstamo Auto Prado BAC", ""),
     "20102": (LTL, "NotesPayable", "Préstamo Prado Plateada", ""),
-    "23000": (OCL, "PayrollTaxPayable", None, ""),
+    "23000": (OCL, "PayrollTaxPayable", "Retenciones de Planilla", ""),
     "23100": (OCL, "OtherCurrentLiabilities", "ITBMS por Pagar (saldo de Sage)", "QBO crea su propia cuenta de impuesto al configurar el ITBMS 7% y no deja asentar en ella: el saldo de Sage al corte va aquí y se liquida en enero (decisión 4)."),
     "23110": (OCL, "OtherCurrentLiabilities", "Impuestos Municipales por Pagar", "En Sage es CxP; no es proveedor. Renombrada por la consulta del 3 dic."),
     "23111": (OCL, "PayrollTaxPayable", "Seguro Social por Pagar", "En Sage es CxP. Hay asientos con fecha futura (hasta 30 dic 2026)."),
@@ -142,7 +142,7 @@ M = {
     "50006": (COGS, "ShippingFreightDeliveryCos", "Costo Envíos al Interior", ""),
     "50007": (COGS, "ShippingFreightDeliveryCos", "Servientrega - Envío", ""),
     "50010": (COGS, "SuppliesMaterialsCogs", "Compra (Amazon)", ""),
-    "50015": (COGS, "OtherCostsOfServiceCos", None, ""),
+    "50015": (COGS, "OtherCostsOfServiceCos", "Otros Costos", ""),
     "50016": (COGS, "OtherCostsOfServiceCos", "Impuesto de Introducción", ""),
     "50020": (COGS, "OtherCostsOfServiceCos", None, ""),
     "50025": (COGS, "OtherCostsOfServiceCos", "Tasa Aduanera", ""),
@@ -155,7 +155,7 @@ M = {
     "60150": (EXP, "PayrollExpenses", "Seguro Social Patronal", ""),
     "60160": (EXP, "PayrollExpenses", "Seguro Educativo Patronal", ""),
     "60161": (EXP, "PayrollExpenses", None, ""),
-    "60162": (EXP, "PayrollExpenses", None, ""),
+    "60162": (EXP, "PayrollExpenses", "Seguro Educativo - Empleados", ""),
     "60170": (EXP, "PayrollExpenses", "Riesgos Profesionales", ""),
     "60175": (EXP, "CostOfLabor", None, ""),
     "60176": (EXP, "CostOfLabor", None, ""),
@@ -163,7 +163,7 @@ M = {
     "60200": (EXP, "OfficeGeneralAdministrativeExpenses", "Aplicaciones", ""),
     "60500": (EXP, "OfficeGeneralAdministrativeExpenses", None, ""),
     "62000": (EXP, "BankCharges", "Cargos Bancarios", ""),
-    "62010": (EXP, "BankCharges", None, ""),
+    "62010": (EXP, "BankCharges", "Cargos Financieros", ""),
     "62011": (EXP, "BankCharges", None, ""),
     "62012": (EXP, "BankCharges", None, ""),
     "62015": (OEXP, "PenaltiesSettlements", "Multas", ""),
@@ -216,7 +216,7 @@ M = {
     "76100": (EXP, "Utilities", None, ""),
     "76200": (EXP, "OtherBusinessExpenses", "Seguridad", ""),
     "76500": (EXP, "Travel", None, ""),
-    "76600": (EXP, "Auto", None, ""),
+    "76600": (EXP, "Auto", "Reparación de Automóvil", ""),
     "77500": (EXP, "Auto", "Combustible", ""),
     "77510": (EXP, "ShippingFreightDelivery", "Transporte y Mensajería", ""),
     "89000": (OEXP, "OtherMiscellaneousExpense", None, ""),
@@ -232,10 +232,16 @@ SISTEMA = {"10200", "11000", "12000", "20000", "39004", "39005", "50000"}
 NUEVAS = {
     "10200": (OCA, "UndepositedFunds", "Fondos por Depositar", "Cuenta de sistema de QBO (Undeposited Funds), renombrada y numerada."),
     "13100": (OCA, "OtherCurrentAssets", "ITBMS en Compras (crédito fiscal)", "La edición de EE. UU. no calcula ITBMS en compras: se registra como línea aparte en cada factura de proveedor y se cruza al liquidar."),
+    # Ensayo del 18 dic 2026: diferencias entre el mayor de Sage y sus auxiliares (antigüedad, valoración) y el
+    # descuadre del propio balance de Sage (7,979.44 al 30 nov). Visibles para que el contador las depure en 2027.
+    "11900": (OCA, "OtherCurrentAssets", "Ajuste Migración CxC", "Mayor 11000 menos facturas abiertas cargadas."),
+    "12900": (OCA, "OtherCurrentAssets", "Ajuste Migración Inventario", "Mayor 12000 menos valoración cargada."),
+    "20900": (OCL, "OtherCurrentLiabilities", "Ajuste Migración CxP", "Mayor 20000 menos facturas de proveedor cargadas."),
+    "39900": (EQ, "AccumulatedAdjustment", "Descuadre Balance Sage", "Débitos y créditos del balance de Sage no cuadran."),
 }
 
 # Las 90 cuentas de Sage en uso (decisión de Isaac del 2026-12-02), según la copia de Sage
-# del 2026-07-23. Al corte se recalcula con la extracción fresca. qbo/crear_cuentas.py carga
+# del 2026-07-23, más 12 con saldo en el balance al 30 nov 2026 (ensayo del 18 dic). Al corte se recalcula con la extracción fresca. qbo/crear_cuentas.py carga
 # desde aquí (más NUEVAS), porque el CSV no va al repo (.gitignore excluye *.csv).
 # main() comprueba que coincide con la actividad.
 # QBO exige que las cuentas de depreciación acumulada sean subcuentas de un activo fijo
@@ -245,6 +251,7 @@ PADRES = {"17000": "15000", "17100": "15100", "17200": "15200"}
 EN_USO = frozenset("""
 10000 10100 10300 10400 10450 10455 11000 11100 11101 11500 12000 15000 15100 15110 15120
 15200 15202 17000 17100 17200 19000 20000 20005 23100 23110 23111 23112 23113 23114 23200
+13000 14000 14701 20016 23000 50015 57500 60162 62010 70001 75000 76600
 23300 23400 39002 39004 39005 39006 40000 40100 40101 40102 40800 41000 50000 50002 50003
 50005 50007 50500 60000 60050 60100 60150 60160 60170 60200 62000 62015 62500 63500 63501
 64000 64100 64500 65000 65500 65510 66000 66080 66500 68500 68511 70000 70002 70010 70100

@@ -391,6 +391,8 @@ def tokens_vigentes(cfg):
     tokens = cargar_tokens(cfg["token_file"])
     if tokens.get("environment") != "sandbox":
         raise ErrorQBO("El archivo de tokens no es del sandbox; este script no lo usa.", 2)
+    if tokens.get("realm_id") != cfg["realm_esperado"]:  # tokens de otra empresa: no se usan (Gemini)
+        raise ErrorQBO("Los tokens son de otra empresa distinta de la esperada (QBO_REALM_ID); no se usan.", 2)
     if tokens["access_expires_at"] - MARGEN_S <= time.time():
         tokens = renovar(cfg, tokens)
     return tokens
