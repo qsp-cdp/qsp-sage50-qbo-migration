@@ -30,6 +30,7 @@ Exit codes: 0 = OK · 1 = bloqueos o errores de la API · 2 = error de uso o de 
 
 import argparse
 import json
+import re
 import sys
 import time
 import urllib.parse
@@ -75,8 +76,18 @@ def _url(realm, ruta, **params):
     return f"{qs.API_BASE}/v3/company/{realm}/{ruta}?" + urllib.parse.urlencode(params)
 
 
+def candado_marcas(realm):
+    """Archivo que marcas.py deja al terminar: desde ahí los cargadores ya no reconocen lo suyo por marca."""
+    return Path.home() / ".qsp-qbo" / f"marcas-borradas-{realm}"
+
+
 def api_post(cfg, url, cuerpo):
-    """POST JSON con Bearer. Si la API responde 401, renueva una vez y reintenta."""
+    """POST JSON con Bearer. Si la API responde 401, renueva una vez y reintenta.
+    Se niega a escribir en una empresa cuyas marcas ya se borraron (marcas.py fue el último paso)."""
+    m = re.search(r"/company/(\d+)/", url)
+    if m and candado_marcas(m.group(1)).exists():
+        raise qs.ErrorQBO("las marcas de esta empresa ya se borraron (marcas.py es el último paso): ningún "
+                          "cargador escribe aquí después. Para repetir, empezar en un sandbox limpio.", 2)
     tokens = qs.tokens_vigentes(cfg)
     datos = json.dumps(cuerpo).encode("utf-8")
     for intento in (1, 2):
