@@ -31,6 +31,11 @@ if [ "$LINEAS" -ne 1 ] || ! printf '%s' "$REALM" | grep -Eqx '[1-9][0-9]{7,19}' 
   echo "vacio.sh: ~/.qsp-qbo/realm_sandbox_vacio debe tener solo el Id numérico del sandbox vacío (no el de b028)" >&2
   exit 2
 fi
+S897A="93414589""17194979"  # 897a, el único sandbox de la simulación (auditoría del 19 dic); partido a propósito
+if [ "$REALM" != "$S897A" ]; then
+  echo "vacio.sh: ~/.qsp-qbo/realm_sandbox_vacio no es el sandbox 897a; no se corre nada" >&2
+  exit 2
+fi
 unset QBO_CLIENT_ID QBO_CLIENT_SECRET QBO_SECRET_FILE QBO_REDIRECT_URI  # solo la app y el secreto del sandbox
 export QBO_TOKEN_FILE="$HOME/.qsp-qbo/tokens_sandbox_vacio.json"
 export QBO_REALM_ID="$REALM"
