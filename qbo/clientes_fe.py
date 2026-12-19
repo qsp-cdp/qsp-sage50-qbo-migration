@@ -135,7 +135,7 @@ def modo_carga(args):
         qid = ids[x["sage_id"]]
         if qid is None:
             malos += 1
-            print(f"  {x['sage_id']}: su marca está en más de un cliente de QBO; no se toca")
+            print(f"  {i + 1:5}: su marca está en más de un cliente de QBO; no se toca")
             continue
         r = por_id[qid]
         cambio = {}
@@ -148,23 +148,23 @@ def modo_carga(args):
                 cambio[campo] = {"FreeFormNumber": x[k]}
         if not cambio:
             ya += 1
-            hechos.append((x, qid))
+            hechos.append((i, x, qid))
             continue
         try:
             publicar(cfg, cc._url(realm, "customer"),
                      dict(cambio, Id=qid, SyncToken=r["SyncToken"], sparse=True), qs, cc)
         except qs.ErrorQBO as e:
             errores += 1
-            print(f"  {x['sage_id']}: ERROR de la API: {error(e)}")
+            print(f"  {i + 1:5}: ERROR de la API: {error(e)}")
             continue
-        hechos.append((x, qid))
+        hechos.append((i, x, qid))
 
     try:
         actuales = {r["Id"]: r for r in leer_todo(cfg, realm, qs, cc, "Customer", "where Active in (true, false)")}
     except qs.ErrorQBO as e:
         print("ERROR al releer: " + error(e), file=sys.stderr)
         return 1
-    for x, qid in hechos:
+    for i, x, qid in hechos:
         r = actuales.get(qid) or {}
         dif = []
         if x["otro"] and (r.get("AlternatePhone") or {}).get("FreeFormNumber") != x["otro"]:
@@ -176,11 +176,15 @@ def modo_carga(args):
                 dif.append(nom)
         if dif:
             malos += 1
-            print(f"  {x['sage_id']}: QBO guardó distinto {', '.join(dif)}")
+            print(f"  {i + 1:5}: QBO guardó distinto {', '.join(dif)}")
     print(f"Sandbox · clientes_fe · plan {plan['huella']} · lote {len(cli)} · actualizados {len(hechos) - ya} · "
           f"ya estaban {ya} · sin cliente con marca en QBO {sin} · con problema {malos} · errores de la API {errores}")
     print("  Revisar en QBO un cliente con RUC: debe verse en «Otro» (así lo lee eFactura) y su plazo en «Términos».")
-    return 0 if not (malos or errores) else 1
+    if not hechos:  # H4 de Astra: cero clientes reconocidos no es «todo bien»
+        print("ERROR: no se reconoció ningún cliente del plan en QBO (¿marcas borradas o plan de otra carga?).",
+              file=sys.stderr)
+        return 1
+    return 0 if not (malos or errores or sin) else 1
 
 
 def main():

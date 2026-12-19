@@ -85,7 +85,7 @@ MAX_OTRO = 30
 def ruc_otro(v):
     """RUC para el campo «Otro» (AlternatePhone), donde lo lee eFactura: con guiones como en la DGI, sin DV ni
     otro texto (correo de eFactura del 18 dic). Devuelve (ruc o None, problema o None)."""
-    r = DV_FINAL.sub("", limpio(v) or "").strip()
+    r = DV_FINAL.sub("", limpio(v) or "").strip().strip("-").strip()  # sin guion colgando (Gemini, 19 dic)
     if not r or not re.search(r"[1-9]", r):
         return None, "sin_ruc_o_en_ceros"
     if len(r) > MAX_OTRO:
@@ -103,6 +103,8 @@ def telefonos(*valores):
                 prob.add("telefono_con_extension")
                 parte = re.split(r"ext", parte, flags=re.IGNORECASE)[0]
             d = re.sub(r"\D", "", parte)
+            if len(d) in (10, 11) and d.startswith("507"):  # prefijo de país de Panamá (Gemini, 19 dic)
+                d = d[3:]
             if len(d) == 7:
                 n = f"{d[:3]}-{d[3:]}"
             elif len(d) == 8:

@@ -50,7 +50,10 @@ ITEM_ITBMS = "ITBMS 7% (ensayo)"
 MAX_DOC = 21
 ENT = {"FA": "Invoice", "NC": "CreditMemo", "RT": "CreditMemo", "FP": "Bill", "CP": "VendorCredit",
        "CO": "Payment", "AN": "Payment", "PG": "BillPayment", "GA": "Purchase", "AS": "JournalEntry"}
-ORDEN = ["FA", "NC", "FP", "CP", "RT", "CO", "AN", "PG", "GA", "AS"]
+ORDEN = ["FA", "NC", "FP", "CP", "RT", "CO", "AN", "PG", "GA", "AS"]  # orden del plan (entra en la huella)
+# Orden de CARGA: compras antes que ventas, para que la mercancía entre antes de facturarla (Gemini, 19 dic).
+# Se aplica al cargar y no en el plan, para no cambiar la huella de lo ya cargado.
+CARGA = ["FP", "CP", "PG", "FA", "NC", "RT", "CO", "AN", "GA", "AS"]
 
 
 def dec(v):
@@ -485,7 +488,7 @@ def modo_carga(args):
     diario = escribir_privado(CARPETA / f"diario-sandbox-{realm}-{huella}.jsonl", "", "a")
     creados, ya, errores, malos, faltas = [], 0, 0, 0, {}
     with open(diario, "a", encoding="utf-8") as dj:
-        for i, op in enumerate(ops):
+        for i, op in enumerate(sorted(ops, key=lambda o: (CARGA.index(o["clase"]), o["fecha"], int(o["sage_doc"])))):
             if i and i % 200 == 0:
                 print(f"  ... {i} de {len(ops)}", flush=True)
             clave = (op["clase"], op["sage_doc"])
@@ -608,7 +611,7 @@ def modo_carga(args):
                   f"con saldo en Sage y sin marca en QBO {sin_qbo} ({monto_sin}) · total Sage "
                   f"{sum(sage.values(), Decimal(0))}")
     print(f"  Diario: {diario}")
-    return 0 if not (malos or errores) else 1
+    return 0 if not (malos or errores or faltas) else 1  # lo que quedó fuera también hace fallar la carga
 
 
 def main():

@@ -330,7 +330,7 @@ def modo_carga(args):
         plan_t = sum((Decimal(d["total"]) for d in docs if d["tipo"] == t), Decimal("0"))
         print(f"  {t}: plan {plan_t} · cargado y verificado {cargado[t]}")
     print(f"  Diario: {diario}")
-    return 0 if not (malos or errores) else 1
+    return 0 if not (malos or errores or any(sin.values())) else 1  # lo que quedó fuera hace fallar
 
 
 def main():
